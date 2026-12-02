@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  review_status: true
+  path_filters:
+    - "!**/dist/**"
+    - "!**/build/**"
+    - "!**/build-app/**"
+    # Upstream's own code (Windows build, lobby server): this fork does not change it, merges from upstream are not reviewed here.
+    - "!port/**"
+    - "!server/**"
+  path_instructions:
+    - path: "**"
+      instructions: |
+        This is a macOS Apple Silicon fork of OpenCrown PC (by Nezara) for Dragon's Crown Pro, statically recompiled to C++.
+        Hard rules to flag if a change breaks them:
+        - No game-derived data may be committed: no eboot or module bytes, no extracted text or textures, no generated recompiled sources, no dump or .pkg contents. Addresses and short factual notes are fine.
+        - Linux and Windows behaviour must stay as it is; macOS-only changes must be guarded (for example by `__APPLE__` or `DCP_RECOMPILED`).
+        - Commits use Conventional Commits and carry no AI attribution.
+    - path: "linux-port/tools/dcp_pkg/**"
+      instructions: |
+        This is a separate GPL-2.0-or-later program (derived from shadPS4). It must be built and run as its own process and never linked into another target or have its code copied into MIT or upstream files. Flag any include or link from other targets.
+    - path: "linux-port/*.sh"
+      instructions: |
+        POSIX sh scripts for macOS. Check quoting of paths with spaces (the user data folder is under "Application Support"), `set -eu` safety, and that dry-run mode (`DCP_PLAY_DRY`) still prints commands without running them.
+    - path: "linux-port/recomp/**"
+      instructions: |
+        Static recompiler. Correctness of lifted instructions matters more than style; changes need a test against the Rosetta reference harness.
+    - path: "docs/**"
+      instructions: |
+        Docs are in English. Claims must say what was checked by hand and what was not; flag statements that sound verified but are not backed by the change.
+  auto_review:
+    enabled: true
+    drafts: false
+chat:
+  auto_reply: true
