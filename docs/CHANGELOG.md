@@ -4,6 +4,14 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## 1.2-mac.3
+
+- **Install from the game package.** The launcher's Game page and `play-mac.sh` take your own fake `.pkg` as well as an already unpacked folder. The first Play unpacks it once (about 6 GB) into `~/Library/Application Support/OpenCrown/game`, or into the folder you pick, on any disk. A cancelled unpack leaves no half install, and a disk that is too small is refused before it starts. Nothing to install: the unpacker (`dcp_pkg`) ships inside the app. It is a separate GPL-2.0-or-later program, see `docs/NOTICE.md`.
+- The second warning when you choose not to skip a story or tutorial offer (the online one) is now shown in French, Spanish, German and Italian, following the game language. It was English only.
+- Tools: `DCP_TRACE_MSG` logs which message ids and callers the game uses, `dcp_scan` gained lookups, and `DCP_STATS` names where a slow frame went (see `docs/MAC.md` and `docs/TITLE_MENU.md`).
+- The first Play after updating recompiles the game code once (a hook list changed), about 4 minutes.
+- Not checked: the fake `.pkg` of other releases (only two were tried), and other Macs than an M2 Pro.
+
 ## 1.2-mac.2
 
 - **Metal is now the default renderer.** The game draws through SDL GPU on Metal (MSL shaders generated from the SPIR-V) instead of OpenGL. On an M2 Pro it removes the CPU decoding of BC7 textures that held up the render thread (frame hitches of up to 160 ms) and cuts the render cost per frame to about a fifth; in a play session windows below 55 fps went from 13% to 3%. OpenGL is still there: pick it in Settings > Renderer, or run `play-mac.sh <dump> --renderer gl`.
