@@ -66,6 +66,12 @@ sh packaging/make-app-mac.sh          # writes linux-port/dist/OpenCrown.app and
 
 The app is the launcher plus a copy of the source tree. Play works as above: the first run recompiles your dump and builds the game on your Mac, so it needs `cmake` and the Xcode command line tools too. The `.dmg` holds the app and a link to Applications: open it and drag the app across. The app is signed ad hoc, not notarized (that needs a paid Apple Developer account, which this free project does not use): the first time, right click it and choose **Open**. Its icon is `linux-port/packaging/AppIcon.png`, made from the project logo (with its own background) by `make-icon.py`. No game files are inside it.
 
+## RecompLauncher
+
+Each release also carries `OpenCrown-<version>-mac.<n>-macos-arm64.zip` for [RecompLauncher](https://recomplauncher.com): the app, `opencrown-rl.sh` and `recomplauncher.json`. The launcher asks for your CUSA10454 folder or PKG, the script builds the game from it and starts it, and everything the game writes stays in the launcher's data folder (`recompdata`): saves and settings, plus the build and the unpacked package under `cache`. The Xcode command line tools and `cmake` are still needed, and the first build downloads its dependencies.
+
+Checked by running the script by hand from an unzipped copy, with an unpacked game folder. Not checked: inside RecompLauncher itself, and with a PKG through it.
+
 ## Controllers
 
 PlayStation and Xbox controllers work out of the box: the game reads them through SDL's gamepad API, which already maps them. The launcher's Controls page draws the controller you have connected (PlayStation's for any other or none) with a label on every button showing the key bound to it. Hover a label to colour its button; click it to rebind.
@@ -136,8 +142,8 @@ Releases are made by hand (the repository is private, and macOS runners are not 
 
 1. Raise `OPENCROWN_MAC_REVISION` and add its entry to `docs/CHANGELOG.md`, in a pull request merged into `main`.
 2. On an up-to-date `main`: `git tag v<upstream>-mac.<n>` and `git push origin <tag>`.
-3. `cd linux-port && sh packaging/make-app-mac.sh` writes `dist/OpenCrown-<upstream>-mac.<n>.dmg`.
-4. `gh release create <tag> dist/OpenCrown-<upstream>-mac.<n>.dmg -R Alountk/OpenCrown-MAC -t "OpenCrown <upstream>-mac.<n>" -F <notes>`, with the changelog entry as notes.
+3. `cd linux-port && sh packaging/make-app-mac.sh` writes `dist/OpenCrown-<upstream>-mac.<n>.dmg` and `dist/OpenCrown-<upstream>-mac.<n>-macos-arm64.zip` (for RecompLauncher).
+4. `gh release create <tag> dist/OpenCrown-<upstream>-mac.<n>.dmg dist/OpenCrown-<upstream>-mac.<n>-macos-arm64.zip -R Alountk/OpenCrown-MAC -t "OpenCrown <upstream>-mac.<n>" -F <notes>`, with the changelog entry as notes.
 
 ## Keeping up with upstream
 
