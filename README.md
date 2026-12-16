@@ -26,6 +26,10 @@
   <a href="#faq">FAQ</a>
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 > [!NOTE]
 > **macOS fork.** This repository is a fork of OpenCrown PC that runs the game natively on **Apple Silicon**, with a Mac-aware launcher and PlayStation / Xbox controller support. See **[docs/MAC.md](docs/MAC.md)**. The rest of this README is upstream's.
 

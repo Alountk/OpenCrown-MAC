@@ -1,0 +1,24 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "Alountk/OpenCrown-MAC",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Dragon's Crown Pro (CUSA10454): the dumped game folder, or your fake-signed PKG.",
+      "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["pkg"] }],
+      "check": { "ids": ["CUSA10454"] }
+    }
+  ],
+  "prepare": {
+    "program": ["opencrown-rl.sh"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Building the game from your copy (needs Xcode command line tools and cmake)",
+    "done": ["{data}/cache/build/run/dcp_run"]
+  },
+  "start": {
+    "program": ["opencrown-rl.sh"],
+    "args": ["--play", "--game={input:game}"]
+  },
+  "saves": ["{data}/saves", "{data}/user"]
+}

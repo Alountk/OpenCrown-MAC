@@ -84,5 +84,19 @@ mkdir -p "$tmp/repo/.git"; touch "$game/sce_module/libc.prx"
 out=$(DCP_WORK_DIR="$tmp/repo/build" "$script" "$game" 2>&1); rc=$?
 check "work dir inside a git repository is refused" '[ $rc -ne 0 ] && echo "$out" | grep -qi "git"'
 
+# A package that fails half way (the files looked for are already written) must not be installed. Not a dry run; it stops at
+# the unpacking, before anything that needs cmake or an Apple Silicon Mac.
+fake="$tmp/dcp_pkg"
+cat > "$fake" <<'EOF'
+#!/bin/sh
+[ "$1" = extract ] || exit 0
+mkdir -p "$3/sce_module" && : > "$3/eboot.bin" && : > "$3/sce_module/libc.prx"
+exit 1
+EOF
+chmod +x "$fake"; : > "$tmp/broken.pkg"
+out=$(DCP_PLAY_DRY=0 DCP_PKG_TOOL="$fake" DCP_GAME_DIR="$tmp/broken install" DCP_WORK_DIR="$tmp/work-broken" "$script" "$tmp/broken.pkg" 2>&1); rc=$?
+check "a failed unpack is reported" '[ $rc -ne 0 ] && echo "$out" | grep -q "did not unpack"'
+check "a failed unpack installs nothing" '[ ! -e "$tmp/broken install" ] && [ ! -e "$tmp/broken install.partial" ]'
+
 [ $fail -eq 0 ] && echo "play-mac: all tests passed"
 exit $fail

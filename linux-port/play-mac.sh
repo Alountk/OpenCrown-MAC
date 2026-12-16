@@ -51,9 +51,11 @@ case "$arg" in
         if [ -n "$need" ] && [ -n "$free" ] && [ $((free / 1024)) -lt $((need / 1048576 + 1024)) ]; then
           die "not enough free space for $install: needs about $((need / 1048576 + 1024)) MB, $((free / 1024)) MB free (set DCP_GAME_DIR, or the launcher's unpack folder, to a bigger disk)"
         fi
-        "$pkgtool" extract "$arg" "$stage" | sed -n 's/^progress \([0-9]*\) \([0-9]*\)$/\1 \2/p' | awk '{ p = int($1 * 100 / $2); if (p != l) { printf "play-mac: unpacking %d%%\n", p; l = p } }'
-        [ -f "$stage/eboot.bin" ] && [ -f "$stage/sce_module/libc.prx" ] || { rm -rf "$stage"; die "the package did not unpack (is it a fake PKG? see dcp_pkg info)"; }
-        rm -rf "$install"
+        # A pipeline only reports its last command: note the unpacker's own success, or a half written game would be installed.
+        rm -f "$stage.ok"
+        { "$pkgtool" extract "$arg" "$stage" && : > "$stage.ok"; } | sed -n 's/^progress \([0-9]*\) \([0-9]*\)$/\1 \2/p' | awk '{ p = int($1 * 100 / $2); if (p != l) { printf "play-mac: unpacking %d%%\n", p; l = p } }'
+        [ -f "$stage.ok" ] && [ -f "$stage/eboot.bin" ] && [ -f "$stage/sce_module/libc.prx" ] || { rm -rf "$stage" "$stage.ok"; die "the package did not unpack (is it a fake PKG? see dcp_pkg info)"; }
+        rm -rf "$install" "$stage.ok"
         mv "$stage" "$install"
       fi
     fi
