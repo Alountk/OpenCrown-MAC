@@ -61,6 +61,21 @@ check "Big Picture starts full screen" 'echo "$out" | grep -qx "ARGS $game --ful
 out=$(RECOMPLAUNCHER_DATA= DCP_RL_PLAYMAC="$fake" sh "$script" --play "--game=$game" 2>&1); rc=$?
 check "without a data folder it refuses to play" '[ $rc -ne 0 ] && echo "$out" | grep -q "RECOMPLAUNCHER_DATA"'
 
+out=$(run --play "--game=$game" --stats "--scale" 2)
+check "the player's launch options reach the game" 'echo "$out" | grep -qx "ARGS $game --stats --scale 2"'
+out=$(RECOMPLAUNCHER_MODE=bigpicture run --play "--game=$game" --stats)
+check "launch options keep Big Picture full screen" 'echo "$out" | grep -qx "ARGS $game --fullscreen --stats"'
+
+# A package is unpacked once into one folder: choosing another package must not keep the old one.
+a="$tmp/a.pkg"; b="$tmp/b.pkg"; echo one > "$a"; echo another > "$b"
+unpacked="$data/cache/game/eboot.bin"
+run --prepare "--game=$a" >/dev/null
+mkdir -p "$data/cache/game" && : > "$unpacked"
+run --prepare "--game=$a" >/dev/null
+check "the same package keeps its unpacked copy" '[ -f "$unpacked" ]'
+run --prepare "--game=$b" >/dev/null
+check "another package drops the old unpacked copy" '[ ! -e "$unpacked" ]'
+
 root="$(dirname "$script")/../.."
 json="$root/recomplauncher.json"
 check "recomplauncher.json names this repo" 'grep -q "\"repo\": \"Alountk/OpenCrown-MAC\"" "$json"'

@@ -11,12 +11,15 @@ die() { echo "opencrown: $*" >&2; exit 1; }
 
 mode=""
 game=""
-for a in "$@"; do
-  case "$a" in
+# Our arguments come first; what follows them are the player's own launch options, for the game.
+while [ $# -gt 0 ]; do
+  case "$1" in
     --prepare) mode=prepare ;;
     --play) mode=play ;;
-    --game=*) game=${a#--game=} ;;
+    --game=*) game=${1#--game=} ;;
+    *) break ;;
   esac
+  shift
 done
 [ -n "$mode" ] || exec open -W "$here/OpenCrown.app"
 
@@ -35,9 +38,20 @@ export DCP_SAVE_ROOT="$data/saves"
 export DCP_USER_DIR="$data/user"
 mkdir -p "$DCP_WORK_DIR" "$DCP_SAVE_ROOT" "$DCP_USER_DIR"
 
+# play-mac.sh unpacks a package once. Remember which one, so choosing another package does not keep playing the old one.
+case "$game" in
+  *.pkg|*.PKG)
+    from="$data/cache/game.from"
+    id="$(stat -f '%z %m' "$game" 2>/dev/null || stat -c '%s %Y' "$game") $game"
+    if [ "$(cat "$from" 2>/dev/null || true)" != "$id" ]; then
+      rm -rf "$DCP_GAME_DIR"
+      echo "$id" > "$from"
+    fi ;;
+esac
+
 if [ "$mode" = play ]; then
-  if [ "${RECOMPLAUNCHER_MODE:-}" = bigpicture ]; then exec sh "$playmac" "$game" --fullscreen; fi
-  exec sh "$playmac" "$game"
+  if [ "${RECOMPLAUNCHER_MODE:-}" = bigpicture ]; then exec sh "$playmac" "$game" --fullscreen "$@"; fi
+  exec sh "$playmac" "$game" "$@"
 fi
 
 # Turn play-mac's output into "progress <0..1> <text>" lines; everything else passes through, so a failure ends on its reason.
