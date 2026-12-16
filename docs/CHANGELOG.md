@@ -8,6 +8,7 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
 
 - **RecompLauncher support.** The release also carries a `macos-arm64.zip` with the app, `opencrown-rl.sh` and `recomplauncher.json`: [RecompLauncher](https://recomplauncher.com) asks for your CUSA10454 folder or PKG, builds the game from it and starts it, keeping saves and settings in its own data folder (see `docs/MAC.md`).
 - **Fixed: the game would not build when the app was in a folder whose path has spaces.**
+- **Fixed: a package that failed to unpack half way could be installed anyway.**
 - Not checked: inside RecompLauncher itself (its developer tools need a verified account), and a PKG through it. The script was run by hand from an unzipped copy, with an unpacked game folder.
 
 ## 1.2-mac.3
