@@ -5,6 +5,7 @@
 !/.gitattributes
 !/.coderabbit.yaml
 !/README.md
+!/recomplauncher.json
 !/.github/
 !/docs/
 !/notes/

@@ -283,6 +283,7 @@ add_test(NAME save_check COMMAND test_save_check)
 add_test(NAME play_mac_online COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/play_mac_online_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/play-mac-online-test.sh)  # in dry mode
 add_test(NAME play_mac COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/play_mac_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/play-mac.sh)  # play-mac.sh in dry mode
 add_test(NAME make_app_mac COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/make_app_mac_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/make-app-mac.sh)  # make-app-mac.sh in dry mode
+add_test(NAME recomplauncher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/recomplauncher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/opencrown-rl.sh)  # the program RecompLauncher runs
 # T7 comparison script (tests/t7_compare.py): only its self-test runs here; the real check needs the user's dump (docs/MAC.md)
 find_program(DCP_PYTHON3 python3)
 if(APPLE AND DCP_PYTHON3)
