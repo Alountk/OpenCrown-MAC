@@ -26,6 +26,8 @@ check "the DMG is written next to the app" 'echo "$out" | grep "^+ hdiutil creat
 cm="$(dirname "$script")/../CMakeLists.txt"
 check "the Mac revision is stated once in CMakeLists.txt" '[ "$(grep -c "^set(OPENCROWN_MAC_REVISION " "$cm")" = 1 ]'
 check "the plist build number is numeric (upstream version + Mac revision)" 'grep -q "<key>CFBundleVersion</key><string>\$version.\$revision</string>" "$script"'
+check "makes the RecompLauncher zip, named for the system" 'echo "$out" | grep -q "^+ ditto -c -k .*OpenCrown-[0-9.]*-mac\.[0-9][0-9]*-macos-arm64\.zip"'
+check "the zip holds the app, the RecompLauncher script and recomplauncher.json" 'echo "$out" | grep -q "^+ cp -R .*OpenCrown.app .*/rl/OpenCrown.app" && echo "$out" | grep -q "^+ cp .*opencrown-rl.sh .*/rl/" && echo "$out" | grep -q "^+ cp .*recomplauncher.json .*/rl/"'
 check "nothing is created in dry mode" '[ ! -e "$tmp/out" ]'
 [ $fail -eq 0 ] && echo "make-app-mac: all tests passed"
 exit $fail

@@ -2,7 +2,8 @@
 # Builds OpenCrown.app for Apple Silicon: the launcher plus the source tree play-mac.sh needs (the game code is recompiled from the user's own
 # dump at the first Play, so no game files or generated code are ever inside the app).
 #   sh packaging/make-app-mac.sh [output folder]      (default: dist/ next to this folder); the icon is packaging/AppIcon.png
-# It also writes OpenCrown-<version>-mac.<n>.dmg (the app and a link to Applications) in the same folder.
+# It also writes OpenCrown-<version>-mac.<n>.dmg (the app and a link to Applications) and, for RecompLauncher,
+# OpenCrown-<version>-mac.<n>-macos-arm64.zip in the same folder. Attach both to the release.
 # The app is signed ad hoc, not notarized: the first time, open it with right click > Open. It still needs cmake and the Xcode command line
 # tools on the Mac (play-mac.sh checks and says so). DCP_APP_DRY=1 prints the commands without running them (tests/make_app_mac_test.sh).
 set -eu
@@ -84,5 +85,16 @@ run mkdir -p "$stage"
 run cp -R "$app" "$stage/OpenCrown.app"
 run ln -s /Applications "$stage/Applications"
 run hdiutil create -volname OpenCrown -srcfolder "$stage" -ov -format UDZO "$dmg"
+# The zip RecompLauncher installs (it prefers it to the disk image): the app, the script it runs and recomplauncher.json at
+# the top. ditto keeps permissions, links and the signature.
+zip="$out/OpenCrown-$label-macos-arm64.zip"
+rl="$build/rl"
+run rm -rf "$rl" "$zip"
+run mkdir -p "$rl"
+run cp -R "$app" "$rl/OpenCrown.app"
+run cp "$here/packaging/opencrown-rl.sh" "$rl/"
+run cp "$here/../recomplauncher.json" "$rl/"
+run ditto -c -k --norsrc "$rl" "$zip"
 echo "make-app-mac: $app"
 echo "make-app-mac: $dmg"
+echo "make-app-mac: $zip"
