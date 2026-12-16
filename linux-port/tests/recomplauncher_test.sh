@@ -76,6 +76,10 @@ check "the same package keeps its unpacked copy" '[ -f "$unpacked" ]'
 run --prepare "--game=$b" >/dev/null
 check "another package drops the old unpacked copy" '[ ! -e "$unpacked" ]'
 
+mkdir -p "$data/cache/game" && : > "$unpacked"
+DCP_PLAY_DRY=1 run --prepare "--game=$a" >/dev/null
+check "a dry run leaves the unpacked copy alone" '[ -f "$unpacked" ]'
+
 root="$(dirname "$script")/../.."
 json="$root/recomplauncher.json"
 check "recomplauncher.json names this repo" 'grep -q "\"repo\": \"Alountk/OpenCrown-MAC\"" "$json"'

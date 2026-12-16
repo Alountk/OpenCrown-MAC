@@ -43,7 +43,7 @@ case "$game" in
   *.pkg|*.PKG)
     from="$data/cache/game.from"
     id="$(stat -f '%z %m' "$game" 2>/dev/null || stat -c '%s %Y' "$game") $game"
-    if [ "$(cat "$from" 2>/dev/null || true)" != "$id" ]; then
+    if [ "${DCP_PLAY_DRY:-0}" != 1 ] && [ "$(cat "$from" 2>/dev/null || true)" != "$id" ]; then
       rm -rf "$DCP_GAME_DIR"
       echo "$id" > "$from"
     fi ;;
