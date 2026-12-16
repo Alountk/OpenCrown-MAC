@@ -175,7 +175,7 @@ if(DCP_RENDER)
   FetchContent_MakeAvailable(SDL3)
   target_compile_options(SDL3-static PRIVATE -w)  # third-party
   if(APPLE)  # SDL 3.4.18 calls getpagesize() under _XOPEN_SOURCE=700, which the current macOS SDK no longer declares
-    target_compile_options(SDL3-static PRIVATE "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl_macos_compat.h")
+    target_compile_options(SDL3-static PRIVATE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl_macos_compat.h\"")
   endif()
 
   # Stage 4 renderer: shared by dcp_viewer and dcp_run --render. Two devices under one replay (src/render/device.h):
