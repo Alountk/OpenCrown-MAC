@@ -4,6 +4,12 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## 1.2-mac.4
+
+- **RecompLauncher support.** The release also carries a `macos-arm64.zip` with the app, `opencrown-rl.sh` and `recomplauncher.json`: [RecompLauncher](https://recomplauncher.com) asks for your CUSA10454 folder or PKG, builds the game from it and starts it, keeping saves and settings in its own data folder (see `docs/MAC.md`).
+- **Fixed: the game would not build when the app was in a folder whose path has spaces.**
+- Not checked: inside RecompLauncher itself (its developer tools need a verified account), and a PKG through it. The script was run by hand from an unzipped copy, with an unpacked game folder.
+
 ## 1.2-mac.3
 
 - **Install from the game package.** The launcher's Game page and `play-mac.sh` take your own fake `.pkg` as well as an already unpacked folder. The first Play unpacks it once (about 6 GB) into `~/Library/Application Support/OpenCrown/game`, or into the folder you pick, on any disk. A cancelled unpack leaves no half install, and a disk that is too small is refused before it starts. Nothing to install: the unpacker (`dcp_pkg`) ships inside the app. It is a separate GPL-2.0-or-later program, see `docs/NOTICE.md`.
