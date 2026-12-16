@@ -38,6 +38,15 @@ export DCP_SAVE_ROOT="$data/saves"
 export DCP_USER_DIR="$data/user"
 mkdir -p "$DCP_WORK_DIR" "$DCP_SAVE_ROOT" "$DCP_USER_DIR"
 
+# Online, as the OpenCrown launcher sets it up: its public lobby and a random player name (else the game would look for a
+# lobby on this Mac and show the macOS login name). DCP_LOBBY / DCP_NP_NAME in the launch options still win.
+export DCP_LOBBY="${DCP_LOBBY:-wss://opencrown-lobby.networkhandler.workers.dev/}"
+if [ -z "${DCP_NP_NAME:-}" ]; then
+  [ -s "$DCP_USER_DIR/player_name" ] || awk -v seed="$(od -An -N2 -tu2 /dev/urandom)" 'BEGIN { print "Player" 1000 + seed % 9000 }' > "$DCP_USER_DIR/player_name"
+  DCP_NP_NAME=$(cat "$DCP_USER_DIR/player_name")
+fi
+export DCP_NP_NAME
+
 # play-mac.sh unpacks a package once. Remember which one, so choosing another package does not keep playing the old one.
 case "$game" in
   *.pkg|*.PKG)

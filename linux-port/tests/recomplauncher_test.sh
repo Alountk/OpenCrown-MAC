@@ -19,6 +19,8 @@ echo "GAME $DCP_GAME_DIR"
 echo "SAVE $DCP_SAVE_ROOT"
 echo "USER $DCP_USER_DIR"
 echo "ONLY ${DCP_PLAY_BUILD_ONLY:-0}"
+echo "LOBBY ${DCP_LOBBY:-unset}"
+echo "NAME ${DCP_NP_NAME:-unset}"
 [ -z "$FAKE_NINJA" ] || { echo "play-mac: unpacking 50%"; echo "[1/1] Linking CXX executable dcp_recompile"; echo "play-mac: recompiling your dump"; echo "[1/4] Building CXX object a.o"; echo "[4/4] Linking CXX executable dcp_run"; }
 [ -z "$FAKE_CACHED" ] || { echo "play-mac: generated code is up to date"; echo "[0/2] Re-checking globbed directories..."; echo "ninja: no work to do."; }
 [ -z "$FAKE_FAIL" ] || { echo "play-mac: cmake not found (brew install cmake)" >&2; exit 3; }
@@ -79,6 +81,17 @@ check "another package drops the old unpacked copy" '[ ! -e "$unpacked" ]'
 mkdir -p "$data/cache/game" && : > "$unpacked"
 DCP_PLAY_DRY=1 run --prepare "--game=$a" >/dev/null
 check "a dry run leaves the unpacked copy alone" '[ -f "$unpacked" ]'
+
+# Online: without these the game would use a lobby on this Mac, and show the macOS login name to other players.
+unset DCP_LOBBY DCP_NP_NAME
+default=$(sed -n 's/.*kDefaultLobby = "\([^"]*\)".*/\1/p' "$(dirname "$script")/../tools/launcher/main.cpp")
+out=$(run --play "--game=$game")
+check "online uses the launcher's public lobby" '[ -n "$default" ] && echo "$out" | grep -qx "LOBBY $default"'
+name=$(echo "$out" | sed -n 's/^NAME //p')
+check "online uses a random player name" 'echo "$name" | grep -Eqx "Player[0-9]{4}"'
+check "the name is the same next time" 'run --play "--game=$game" | grep -qx "NAME $name"'
+out=$(DCP_LOBBY=ws://10.0.0.2:1/ DCP_NP_NAME=Ana run --play "--game=$game")
+check "the player's own lobby and name win" 'echo "$out" | grep -qx "LOBBY ws://10.0.0.2:1/" && echo "$out" | grep -qx "NAME Ana"'
 
 root="$(dirname "$script")/../.."
 json="$root/recomplauncher.json"
