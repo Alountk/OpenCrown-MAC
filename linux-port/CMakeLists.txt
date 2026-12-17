@@ -159,11 +159,11 @@ set_source_files_properties(src/net/saulob_dialect.cpp PROPERTIES COMPILE_DEFINI
 add_library(dcp_hle STATIC src/hle/kernel/pure.cpp src/hle/kernel/memory.cpp src/hle/kernel/thread.cpp
   src/hle/kernel/file.cpp src/hle/kernel/misc.cpp src/hle/services.cpp src/hle/savedata.cpp src/hle/dialogs.cpp
   src/hle/pad.cpp src/hle/audio.cpp src/hle/video.cpp src/hle/gnm.cpp src/hle/font.cpp src/hle/net.cpp src/hle/np.cpp
-  src/hle/matching2.cpp src/hle/net_test.cpp src/hle/skip_offers.cpp src/hle/confirm_button.cpp src/hle/own_camera.cpp src/hle/msg_trace.cpp src/render/capture.cpp)
+  src/hle/matching2.cpp src/hle/net_test.cpp src/hle/skip_offers.cpp src/hle/confirm_button.cpp src/hle/own_camera.cpp src/hle/msg_trace.cpp src/hle/helmet_off.cpp src/render/capture.cpp)
 # Byte patches of the PS4's x86-64 code through process memory (Linux x86-64 only: the recompiled arm64 build has no such code to patch).
 if(NOT DCP_RECOMPILED)
   target_sources(dcp_hle PRIVATE
-    src/hle/helmet_off.cpp src/hle/custom_colours.cpp  # experimental: Fighter without helmet, Customize colour 5
+    src/hle/custom_colours.cpp  # experimental: Customize colour 5
     src/hle/camp_bots.cpp  # NPC allies cook in the camp
     src/hle/weapon_transmog.cpp src/hle/weapon_transmog_shop.cpp)  # experimental: weapon looks + Morgan's Transmogrify row
 endif()
