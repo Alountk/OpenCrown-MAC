@@ -910,6 +910,15 @@ struct BugJob {
     }
 };
 
+// The version the updater compares and shows: this fork's "<upstream>-mac.<n>" on macOS, upstream's number elsewhere.
+#if defined(__APPLE__) && defined(OPENCROWN_VERSION_LABEL)
+constexpr const char* kVersion = OPENCROWN_VERSION_LABEL;
+constexpr dcp::net::update::Flavor kFlavor = dcp::net::update::Flavor::Mac;
+#else
+constexpr const char* kVersion = OPENCROWN_VERSION;
+constexpr dcp::net::update::Flavor kFlavor = dcp::net::update::Flavor::Linux;
+#endif
+
 // Self-updater: the check and the download run on a worker thread (net/update.h); the UI reads a snapshot.
 struct UpdateJob {
     std::mutex mu;
@@ -933,14 +942,15 @@ struct UpdateJob {
             running = true;
         }
         th = std::thread([this] {
-            dcp::net::update::Result r = dcp::net::update::check(OPENCROWN_VERSION, &cancel);
+            dcp::net::update::Result r = dcp::net::update::check(kVersion, &cancel, kFlavor);
             if (!r.ok) std::fprintf(stderr, "launcher: update check failed: %s\n", r.error.c_str());
             std::lock_guard<std::mutex> lk(mu);
             res = r, checked = true, running = false;
         });
     }
-    // Downloads res.asset next to appimage, verifies it and renames it over appimage.
-    void download(const std::string& appimage) {
+    // Downloads res.asset to `part`, verifies it and puts it in place of `appimage`: Linux renames the AppImage over the old one,
+    // macOS unpacks the zip and swaps the app bundle (the old app is deleted).
+    void download(const std::string& appimage, const std::string& part) {
         if (th.joinable()) th.join();
         dcp::net::update::Asset a;
         {
@@ -949,18 +959,20 @@ struct UpdateJob {
             a = res.asset;
             running = downloading = true, got = 0, total = a.size, dl_error.clear();
         }
-        th = std::thread([this, a, appimage] {
+        th = std::thread([this, a, appimage, part] {
             std::string err;
-            const std::string part = appimage + ".part";
             bool ok = dcp::net::update::download(
-                a, part, OPENCROWN_VERSION,
+                a, part, kVersion,
                 [this](uint64_t g, int64_t t) {
                     std::lock_guard<std::mutex> lk(mu);
                     got = g;
                     if (t > 0) total = t;
                 },
                 &cancel, &err);
-            ok = ok && dcp::net::update::install_over(part, appimage, &err);
+            if (kFlavor == dcp::net::update::Flavor::Mac) {
+                ok = ok && dcp::net::update::install_app_bundle(part, appimage, dcp::net::update::codesign_ok, &err);
+                ::unlink(part.c_str());
+            } else ok = ok && dcp::net::update::install_over(part, appimage, &err);
             if (!ok) std::fprintf(stderr, "launcher: update failed: %s\n", err.c_str());
             std::lock_guard<std::mutex> lk(mu);
             dl_error = ok ? "" : err;
@@ -969,8 +981,12 @@ struct UpdateJob {
     }
 };
 
-// Path of the running AppImage ($APPIMAGE, set by the AppImage runtime), "" for a plain build.
+// What an update replaces: the running AppImage ($APPIMAGE, set by the AppImage runtime) on Linux, the app bundle on macOS;
+// "" for a plain build (not run from either).
 std::string appimage_path() {
+#ifdef __APPLE__
+    return dcp::launcher::app_bundle_of(dcp::launcher::self_exe_path());
+#endif
     const char* a = std::getenv("APPIMAGE");
     if (!a || !*a || a[0] != '/') return "";
     struct stat st;
@@ -984,14 +1000,21 @@ std::string parent_dir(const std::string& p) {
 
 // Starts the freshly installed AppImage (same path) with --updated <this version>. False + *err if it cannot start.
 bool relaunch(const std::string& appimage, std::string* err) {
-    const char* argv[] = {appimage.c_str(), "--updated", OPENCROWN_VERSION, nullptr};
+#ifdef __APPLE__
+    // A new instance of the freshly installed app (this one is still running until the caller quits).
+    const char* argv[] = {"/usr/bin/open", "-n", appimage.c_str(), "--args", "--updated", kVersion, nullptr};
+    const char* program = "/usr/bin/open";
+#else
+    const char* argv[] = {appimage.c_str(), "--updated", kVersion, nullptr};
+    const char* program = appimage.c_str();
+#endif
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     dcp::launcher::keep_only_stdio(&fa, &attr, {0, 1, 2});
     pid_t pid;
-    int rc = posix_spawn(&pid, appimage.c_str(), &fa, &attr, const_cast<char**>(argv), environ);
+    int rc = posix_spawn(&pid, program, &fa, &attr, const_cast<char**>(argv), environ);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     if (rc != 0) *err = "the update is installed, but starting it failed (" + std::string(std::strerror(rc)) +
@@ -1903,16 +1926,16 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--tab") == 0 && i + 1 < argc) first_tab = argv[++i];
         else if (std::strcmp(argv[i], "--updated") == 0 && i + 1 < argc) updated_from = argv[++i], first_tab = "Update";
         else if (std::strcmp(argv[i], "--update-check") == 0) {
-            dcp::net::update::Result r = dcp::net::update::check(OPENCROWN_VERSION);
+            dcp::net::update::Result r = dcp::net::update::check(kVersion, nullptr, kFlavor);
             if (!r.ok) {
                 std::printf("update check failed: %s\n", r.error.c_str());
                 return 1;
             }
-            if (r.latest.empty()) std::printf("up to date (v%s)\n", OPENCROWN_VERSION);
+            if (r.latest.empty()) std::printf("up to date (v%s)\n", kVersion);
             else if (r.have_target)
                 std::printf("update available: %s (%s, %lld B, sha256 %s)\n", r.target_tag.c_str(), r.asset.name.c_str(),
                             (long long)r.asset.size, r.asset.sha256.empty() ? "-" : r.asset.sha256.c_str());
-            else std::printf("v%s is out, but has no Linux build newer than v%s\n", r.latest.c_str(), OPENCROWN_VERSION);
+            else std::printf("v%s is out, but has no %s build newer than v%s\n", r.latest.c_str(), kMac ? "macOS" : "Linux", kVersion);
             std::printf("%s", dcp::net::update::notes_text(r.notes).c_str());
             return 0;
         }
@@ -2045,7 +2068,9 @@ int main(int argc, char** argv) {
     std::string bug_text, bug_preview;
     UpdateJob upd;
     const std::string appimage = appimage_path();
-    if (!appimage.empty() && !selftest) ::unlink((appimage + ".part").c_str());  // leftover of an interrupted update
+    // Where the download goes: next to the AppImage on Linux, in the user folder on macOS (the app's folder may be /Applications).
+    const std::string update_part = kMac ? user + "/update.zip" : appimage + ".part";
+    if (!appimage.empty() && !selftest) ::unlink(update_part.c_str());  // leftover of an interrupted update
     const bool updater = dcp::launcher::updater_supported(kMac);
     if (updater && set.check_updates && !selftest) upd.check();
     std::string relaunch_error;
@@ -2321,7 +2346,7 @@ int main(int argc, char** argv) {
                 ImVec4 col = kDim;
                 bool avail = false;
                 char pct[64];
-                if (!updated_from.empty()) state = "Updated to v" OPENCROWN_VERSION, col = kGood;
+                if (!updated_from.empty()) state = std::string("Updated to v") + kVersion, col = kGood;
                 else if (u_downloading) {
                     std::snprintf(pct, sizeof pct, "Downloading... %d%%",
                                   u_total > 0 ? int(u_got * 100 / uint64_t(u_total)) : 0);
@@ -2330,7 +2355,7 @@ int main(int argc, char** argv) {
                 else if (!u_checked) state = "Updates not checked";
                 else if (!u_res.ok) state = "Update check failed";
                 else if (u_res.have_target) state = "Update available: " + u_res.target_tag, col = kGold, avail = true;
-                else state = "Up to date (v" OPENCROWN_VERSION ")";
+                else state = std::string("Up to date (v") + kVersion + ")";
                 const bool sel = page == 6;
                 if (font_nav) ImGui::PushFont(font_nav);
                 ImVec2 p = ImGui::GetCursorScreenPos();
@@ -2859,26 +2884,28 @@ int main(int argc, char** argv) {
             } else if (t == 6) {
                 const dcp::net::update::Result& r = u_res;
                 if (!updated_from.empty())
-                    ImGui::TextColored(kGood, "Updated to v%s (from v%s).", OPENCROWN_VERSION, updated_from.c_str());
-                ImGui::Text("Current version: v%s", OPENCROWN_VERSION);
+                    ImGui::TextColored(kGood, "Updated to v%s (from v%s).", kVersion, updated_from.c_str());
+                ImGui::Text("Current version: v%s", kVersion);
                 ImGui::SameLine(0, 30 * scale);
                 if (u_running && !u_downloading) ImGui::TextColored(kDim, "Latest version: checking...");
                 else if (!u_checked) ImGui::TextColored(kDim, "Latest version: not checked yet");
                 else if (!r.ok) ImGui::TextColored(kDim, "Latest version: unknown");
-                else ImGui::Text("Latest version: v%s", r.latest.empty() ? OPENCROWN_VERSION : r.latest.c_str());
+                else ImGui::Text("Latest version: v%s", r.latest.empty() ? kVersion : r.latest.c_str());
 
                 // What can be done, and why not when it cannot.
                 const bool game_running = game.proc != 0;
-                const std::string dir = appimage.empty() ? "" : parent_dir(appimage);
+                const std::string dir = appimage.empty() ? "" : parent_dir(appimage);  // macOS: the folder that holds the app
                 const bool writable = !dir.empty() && access(dir.c_str(), W_OK) == 0;
                 std::string why_not;  // installable update exists but the automatic install is off, with the reason
                 if (u_checked && r.ok && r.have_target) {
                     if (appimage.empty())
-                        why_not = "This launcher is not running from the AppImage (a build from source?), so it cannot "
-                                  "update itself. Get the new version from the release page.";
+                        why_not = kMac ? "This launcher is not running from an app bundle (a build from source?), so it cannot "
+                                         "update itself. Get the new version from the release page."
+                                       : "This launcher is not running from the AppImage (a build from source?), so it cannot "
+                                         "update itself. Get the new version from the release page.";
                     else if (!writable)
-                        why_not = "The folder " + dir + " is not writable, so the AppImage cannot be replaced. Get the "
-                                  "new version from the release page, or move the AppImage to a folder you own.";
+                        why_not = "The folder " + dir + " is not writable, so " + (kMac ? "the app" : "the AppImage") +
+                                  " cannot be replaced. Get the new version from the release page, or move it to a folder you own.";
                     else if (r.asset.sha256.empty())
                         why_not = "The release lists no SHA-256 checksum for " + r.asset.name +
                                   ", so it is not installed automatically. Get it from the release page.";
@@ -2890,8 +2917,8 @@ int main(int argc, char** argv) {
                         ImGui::TextColored(kGold, "Update available: %s (%s, %.1f MB)", r.target_tag.c_str(),
                                            r.asset.name.c_str(), double(r.asset.size) / 1048576.0);
                     else if (!r.latest.empty())
-                        ImGui::TextColored(kDim, "v%s is out, but it has no Linux build yet. You are up to date.",
-                                           r.latest.c_str());
+                        ImGui::TextColored(kDim, "v%s is out, but it has no %s build yet. You are up to date.",
+                                           r.latest.c_str(), kMac ? "macOS" : "Linux");
                     else ImGui::TextColored(kGood, "You are up to date.");
                 }
                 if (!why_not.empty()) {
@@ -2902,7 +2929,7 @@ int main(int argc, char** argv) {
                 const bool can_install = u_checked && r.ok && r.have_target && why_not.empty();
                 if (can_install) {
                     ImGui::BeginDisabled(u_running || game_running || u_installed);
-                    if (ImGui::Button(u_downloading ? "Downloading..." : "Download and install")) upd.download(appimage);
+                    if (ImGui::Button(u_downloading ? "Downloading..." : "Download and install")) upd.download(appimage, update_part);
                     ImGui::EndDisabled();
                     ImGui::SameLine();
                 }
@@ -2912,7 +2939,7 @@ int main(int argc, char** argv) {
                 ImGui::EndDisabled();
                 ImGui::SameLine();
                 if (ImGui::Button("Open release page")) {
-                    const std::string url = u_checked ? r.page : dcp::net::update::kReleasesPage;
+                    const std::string url = u_checked ? r.page : kMac ? dcp::net::update::kMacReleasesPage : dcp::net::update::kReleasesPage;
                     if (url.compare(0, 8, "https://") == 0 || url.compare(0, 7, "http://") == 0) open_in_explorer(url);
                 }
                 if (can_install && game_running)
@@ -2936,7 +2963,7 @@ int main(int argc, char** argv) {
                 }
                 if (ImGui::Checkbox("Check for updates when the launcher starts", &set.check_updates))
                     save_settings(settings_path, set);
-                if (!appimage.empty()) {
+                if (!appimage.empty() && !kMac) {
                     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
                     ImGui::TextWrapped("The AppImage keeps its file name (and old version number) after an update, so "
                                        "Steam shortcuts keep working.");
