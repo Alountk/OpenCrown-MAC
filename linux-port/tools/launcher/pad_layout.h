@@ -9,7 +9,7 @@
 namespace dcp::padlayout {
 
 enum class View { Front, Top };
-enum class Kind { Ps4, Xbox };  // the controller drawn: the one connected (a DualShock / DualSense, or an Xbox pad), PlayStation's by default
+enum class Kind { Ps4, Xbox };  // the controller drawn: PlayStation's by default; Xbox's when the Gamepad buttons window edits an Xbox pad
 
 struct Zone {
     const char* action;  // input.ini binding name
