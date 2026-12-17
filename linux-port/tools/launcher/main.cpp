@@ -2528,6 +2528,7 @@ int main(int argc, char** argv) {
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
+#ifndef __APPLE__  // camp allies and the Custom Sprite editor are x86 / GL only: not in the macOS build
                 ImGui::Checkbox("Allies cook in camp", &set.ally_cooking);
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Computer-controlled allies cook their own meals in the camp between stages.\n"
@@ -2557,6 +2558,7 @@ int main(int argc, char** argv) {
                 ImGui::TextWrapped("Paint your own character art (needs mouse and keyboard). In the game: Edit / Create > "
                                    "Color > Custom Sprite.");
                 ImGui::PopStyleColor();
+#endif
             } else if (t == 1) {
                 // A key on two actions is allowed (l1/r1 share Left Shift by default) but flagged. fairy_tap / pointer_tap
                 // only apply in their pointer modes, so it is not compared with the normal-mode actions.
