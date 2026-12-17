@@ -90,6 +90,14 @@ bool download(const Asset& asset, const std::string& part_path, const std::strin
 // (part is removed then).
 bool install_over(const std::string& part_path, const std::string& target, std::string* err);
 
+// macOS: unpack the zip (ditto) into a hidden folder next to `app`, check it holds OpenCrown.app with the launcher in it and that
+// verify(new bundle) accepts it, then swap it with `app` in one step (renamex_np) and delete the old one. `app` is the running
+// bundle: its files stay usable until the launcher quits. Any failure leaves `app` untouched and nothing behind; *err says why.
+// Linux: always fails.
+using BundleCheck = std::function<bool(const std::string& bundle, std::string* err)>;
+bool codesign_ok(const std::string& bundle, std::string* err);  // codesign --verify --deep --strict (the default check)
+bool install_app_bundle(const std::string& zip_path, const std::string& app, const BundleCheck& verify, std::string* err);
+
 // Lower-case hex SHA-256 of a file (mbedTLS). False if it cannot be read.
 bool sha256_file(const std::string& path, std::string* hex);
 

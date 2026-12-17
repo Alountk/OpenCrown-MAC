@@ -7,10 +7,14 @@
 #include <mbedtls/sha256.h>
 
 #include <fcntl.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -411,6 +415,96 @@ bool install_over(const std::string& part, const std::string& target, std::strin
         return false;
     }
     return true;
+}
+
+}  // namespace dcp::net::update
+
+#ifdef __APPLE__
+#include <stdio.h>  // renamex_np
+extern char** environ;
+#endif
+
+namespace dcp::net::update {
+
+namespace {
+
+#ifdef __APPLE__
+// Runs a program (no shell) with its output discarded: true when it exits 0.
+bool run_quiet(const std::vector<std::string>& argv_s) {
+    std::vector<char*> argv;
+    for (const std::string& a : argv_s) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    pid_t pid;
+    const int rc = posix_spawn(&pid, argv[0], &fa, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    if (rc != 0) return false;
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0)
+        if (errno != EINTR) return false;
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+#endif
+
+}  // namespace
+
+bool codesign_ok(const std::string& bundle, std::string* err) {
+#ifdef __APPLE__
+    if (run_quiet({"/usr/bin/codesign", "--verify", "--deep", "--strict", bundle})) return true;
+    *err = "the new app's code signature does not verify";
+    return false;
+#else
+    (void)bundle;
+    *err = "macOS only";
+    return false;
+#endif
+}
+
+bool install_app_bundle(const std::string& zip, const std::string& app, const BundleCheck& verify, std::string* err) {
+#ifdef __APPLE__
+    namespace fs = std::filesystem;
+    struct stat st;
+    if (app.size() < 5 || app.compare(app.size() - 4, 4, ".app") != 0 || ::stat(app.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+        *err = app + " is not an app bundle";
+        return false;
+    }
+    if (::stat(zip.c_str(), &st) != 0) {
+        *err = "cannot read " + zip + ": " + std::strerror(errno);
+        return false;
+    }
+    const std::string parent = fs::path(app).parent_path().string();
+    if (::access(parent.c_str(), W_OK) != 0) {
+        *err = parent + " is not writable";
+        return false;
+    }
+    const std::string stage = parent + "/.OpenCrown-update-" + std::to_string(::getpid());
+    std::error_code ec;
+    fs::remove_all(stage, ec);
+    auto fail = [&](const std::string& e) {
+        std::error_code ec2;
+        fs::remove_all(stage, ec2);
+        *err = e;
+        return false;
+    };
+    if (!fs::create_directory(stage, ec)) return fail("cannot create " + stage + ": " + ec.message());
+    if (!run_quiet({"/usr/bin/ditto", "-x", "-k", zip, stage})) return fail("cannot unpack the downloaded zip");
+    const std::string fresh = stage + "/OpenCrown.app";
+    if (::stat((fresh + "/Contents/MacOS/opencrown-launcher").c_str(), &st) != 0)
+        return fail("the zip does not hold OpenCrown.app with its launcher");
+    std::string verr;
+    if (!verify(fresh, &verr)) return fail(verr.empty() ? "the new app did not pass the check" : verr);
+    // Swap both directories atomically: `app` is the new one, the old one is left at `fresh` and goes with the staging folder.
+    if (renamex_np(fresh.c_str(), app.c_str(), RENAME_SWAP) != 0) return fail("cannot replace " + app + ": " + std::strerror(errno));
+    fs::remove_all(stage, ec);
+    return true;
+#else
+    (void)zip, (void)app, (void)verify;
+    *err = "installing the app is for macOS only";
+    return false;
+#endif
 }
 
 }  // namespace dcp::net::update
