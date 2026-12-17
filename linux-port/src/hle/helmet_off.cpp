@@ -26,6 +26,9 @@
 #include "hle/common.h"
 #include "hle/kernel/pure.h"
 #include "loader/hle.h"
+#ifndef __x86_64__
+#include "dcp_dispatch.h"  // recompiled build: the call site is a host hook (hooks/eboot_patches.txt)
+#endif
 
 namespace dcp::helmet_off {
 namespace {
@@ -35,7 +38,24 @@ constexpr uint32_t kResHeader = 0x158, kResBuffer = 0xf8;
 
 using Fn1 = DCP_SYSV uint64_t (*)(uint64_t);
 
+
 uint64_t g_base = 0;
+
+#ifndef __x86_64__
+thread_local rt::Ctx* t_ctx = nullptr;  // the hook that is running: its context is the one call_guest needs
+#endif
+// The engine's own relocation of a loaded MBS file (0x57a520).
+// Recompiled build: only inside the load hook (the game's own thread, t_ctx set); false anywhere else.
+bool relocate(uint64_t buf) {
+#ifdef __x86_64__
+    reinterpret_cast<Fn1>(g_base + kReloc)(buf);
+    return true;
+#else
+    if (!t_ctx) return false;
+    rt::call_guest(t_ctx, g_base + kReloc, buf);
+    return true;
+#endif
+}
 bool g_on[6] = {false, false, false, false, false, false};  // [0] Fighter, [1] Elf, [2] Sorceress, [3] Dwarf, [4] Amazon, [5] Wizard (hood ON)
 bool g_log = false;  // DCP_HELMET_OFF_LOG=1: every MBS load
 std::mutex g_mu;
@@ -139,7 +159,10 @@ uint64_t image_for(const uint8_t* buf) {
         g_built.push_back(std::move(b));
         return 0;
     }
-    reinterpret_cast<Fn1>(g_base + kReloc)(reinterpret_cast<uint64_t>(b->data()));  // the engine's own relocation
+    if (!relocate(reinterpret_cast<uint64_t>(b->data()))) {  // the engine's own relocation
+        std::fprintf(stderr, "helmet_off: %.32s: the engine's relocation can only run from the load hook; helmet stays\n", stem(buf));
+        return 0;  // not cached: the next load (inside the hook) can still build it
+    }
     b->ok = (b->data()[0x17] & 4) != 0;
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "helmet_off: %.32s rebuilt in %.1f ms: parts %u -> %u, positions %u -> %u, cells %u "
@@ -209,7 +232,7 @@ void restore_path(uint64_t res) {
 
 // Replaces the call at 0x572c7b. buf = the loaded file, res = the MBS resource (r14).
 DCP_SYSV void on_relocate(uint64_t buf, uint64_t res) {
-    reinterpret_cast<Fn1>(g_base + kReloc)(buf);
+    relocate(buf);
     const uint8_t* b = reinterpret_cast<const uint8_t*>(buf);
     if (g_log) std::fprintf(stderr, "helmet_off: mbs loaded \"%.32s\" (resource %p)\n", reinterpret_cast<const char*>(b + 0x80),
                             reinterpret_cast<void*>(res));
@@ -235,6 +258,7 @@ DCP_SYSV void on_relocate(uint64_t buf, uint64_t res) {
     if (uint64_t img = image_for(b)) wr<uint64_t>(res + kResHeader, img);
 }
 
+#ifdef __x86_64__
 void write_code(uint8_t* at, const uint8_t* bytes, size_t n) {  // patch sites are in the r-x text segment
     uint64_t lo = reinterpret_cast<uint64_t>(at) & ~0xfffull, hi = (reinterpret_cast<uint64_t>(at) + n + 0xfff) & ~0xfffull;
     mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE | PROT_EXEC);
@@ -252,6 +276,7 @@ uint8_t* alloc_near(uint64_t from, size_t size) {
     }
     return nullptr;
 }
+#endif  // __x86_64__ (relay machinery)
 
 }  // namespace
 
@@ -305,6 +330,7 @@ void install(uint8_t* base) {
         std::fprintf(stderr, "helmet_off: unexpected bytes at eboot+0x%x; not installed\n", kSite);
         return;
     }
+#ifdef __x86_64__
     uint8_t* page = alloc_near(g_base + 0x1400000, 0x1000);
     if (!page) { std::fprintf(stderr, "helmet_off: no relay memory near the image; not installed\n"); return; }
     uint8_t* p = page;
@@ -319,11 +345,28 @@ void install(uint8_t* base) {
     uint8_t call[5] = {0xe8};
     int32_t r32 = int32_t(r);
     std::memcpy(call + 1, &r32, 4);
+#else
+    // Recompiled build: the call is a site hook (hooks/eboot_patches.txt, target skip): relocate, then the swap.
+    struct Hook {
+        static rt::u64 site(rt::Ctx* c) {
+            t_ctx = c;
+            on_relocate(c->r[rt::RDI], c->r[rt::R14]);
+            t_ctx = nullptr;
+            return 1;
+        }
+    };
+    if (!rt::set_site_hook("eboot", kSite, Hook::site)) {
+        std::fprintf(stderr, "helmet_off: the recompiled eboot has no site hook for it (dcp_recompile --patches hooks/eboot_patches.txt); not installed\n");
+        return;
+    }
+#endif
     const char* env = std::getenv("DCP_HELMET_OFF");
     g_on[0] = g_env_fighter = env && *env && std::strcmp(env, "0") != 0;
     const char* lg = std::getenv("DCP_HELMET_OFF_LOG");
     g_log = lg && *lg && *lg != '0';
+#ifdef __x86_64__
     write_code(base + kSite, call, 5);
+#endif
     // Dev check of the live switch: DCP_HELMET_OFF_TOGGLE=a,b,... flips set_enabled at those vblanks.
     if (const char* t = std::getenv("DCP_HELMET_OFF_TOGGLE"); t && *t) {
         std::vector<uint64_t> at;
