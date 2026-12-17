@@ -84,7 +84,7 @@ check "a dry run leaves the unpacked copy alone" '[ -f "$unpacked" ]'
 
 # Online: without these the game would use a lobby on this Mac, and show the macOS login name to other players.
 unset DCP_LOBBY DCP_NP_NAME
-default=$(sed -n 's/.*kDefaultLobby = "\([^"]*\)".*/\1/p' "$(dirname "$script")/../tools/launcher/main.cpp")
+default=$(sed -n 's/.*kOpenCrownUrl = "\([^"]*\)".*/\1/p' "$(dirname "$script")/../tools/common/lobby_server.h")  # the launcher's default (Settings::kDefaultLobby)
 out=$(run --play "--game=$game")
 check "online uses the launcher's public lobby" '[ -n "$default" ] && echo "$out" | grep -qx "LOBBY $default"'
 name=$(echo "$out" | sed -n 's/^NAME //p')
