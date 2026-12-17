@@ -8,7 +8,7 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
 
 - **Based on OpenCrown 1.4.** Upstream published its source under GPL-2.0-or-later; this fork now carries its `LICENSE`.
 - Not on the Mac yet, because they patch x86 code that the recompiled build does not have: helmet off, custom colours, camp allies that cook, weapon transmog. The launcher hides their options. The Custom Sprite editor is not built for macOS either.
-- Not ported yet: upstream 1.2.1's camera fixes for the Gargoyle and Ancient Dragon fights online. Separate cameras otherwise work as before.
+- Not ported yet: upstream 1.2.1's camera fixes for the Gargoyle and Ancient Dragon fights online. Separate cameras are otherwise expected to work as before (own_camera is unchanged), but this was not checked online on this version.
 - Checked by hand on the merged build: title, a level, gamepad and a clean exit. Not checked: online play on this version, Macs other than an M2 Pro.
 
 ## 1.2-mac.5
