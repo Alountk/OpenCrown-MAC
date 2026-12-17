@@ -1073,7 +1073,7 @@ void draw_notes(const std::vector<dcp::net::update::NoteLine>& lines, ImFont* fo
 template <class Act>
 void draw_friend_lists(const dcp::net::FriendsState& L, bool busy, Act act, std::string& confirm_remove, float scale);
 
-// The controller drawn on the Controls page and in the setup: set every frame from the gamepads that are connected.
+// The controller being drawn: PlayStation's on the Controls page and in the setup; the Gamepad buttons window sets it for the pad it edits.
 dcp::padlayout::Kind g_pad_kind = dcp::padlayout::Kind::Ps4;
 
 // The drawings of the controller being shown, decoded on first use (the GL context exists by then).
@@ -1418,14 +1418,6 @@ struct Pad {
         pads.clear();
     }
     bool pressed(Btn b) const { return held[b] && !prev[b]; }
-    // The drawing for what is connected: an Xbox pad shows the Xbox drawing, anything else (or nothing) the PlayStation one.
-    dcp::padlayout::Kind kind() const {
-        for (SDL_Gamepad* p : pads) {
-            const SDL_GamepadType t = SDL_GetGamepadType(p);
-            if (t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE) return dcp::padlayout::Kind::Xbox;
-        }
-        return dcp::padlayout::Kind::Ps4;
-    }
     void swallow() {  // what is held now stays ignored until released
         for (int i = 0; i < Count; ++i) mute[i] = mute[i] || raw[i], held[i] = false;
     }
@@ -2185,7 +2177,6 @@ int main(int argc, char** argv) {
         // Gamepad: read (closed while the game runs), then decide this frame's own actions from the state ImGui ended
         // the last frame with (B on a page = back to the sidebar, B in a dialog = close it, L1/R1 = page, Start = Play).
         pad.update(game.proc == 0 && !pad_setup.capturing() && !pad_buttons.capturing());
-        if (!pad.pads.empty()) g_pad_kind = pad.kind();  // pads are closed while the game runs or the setup listens: keep the last one
         if (pad.touched) {
             input = Input::Pad;
             if (!pad_seen) pad_seen = true, pad.swallow(), nav_to_sidebar = true;  // first press: show the focus only
@@ -2560,7 +2551,20 @@ int main(int argc, char** argv) {
                 }
                 ImGui::SameLine();
                 ImGui::TextColored(kDim, "%s", status.c_str());
-                pad_buttons.draw(scale, kDim);
+                // Gamepad buttons: the drawing of the pad being edited (Xbox's for an Xbox pad, PlayStation's otherwise); `values` is the button that acts as each one.
+                pad_buttons.draw(scale, kDim, [&](bool xbox, const std::vector<std::string>& actions, const std::vector<std::string>& values, int capture) {
+                    std::vector<Binding> binds;
+                    for (size_t i = 0; i < actions.size(); ++i) binds.push_back({actions[i], values[i]});
+                    const auto none = [](const Binding&) { return false; };
+                    const dcp::padlayout::Kind keep = g_pad_kind;
+                    g_pad_kind = xbox ? dcp::padlayout::Kind::Xbox : dcp::padlayout::Kind::Ps4;
+                    float front_w = 0;
+                    int hit = draw_pad_view(binds, capture, 330 * scale, dcp::padlayout::View::Front, none, 0, &front_w);
+                    ImGui::Dummy(ImVec2(0, 8 * scale));
+                    const int hit2 = draw_pad_view(binds, capture, 200 * scale, dcp::padlayout::View::Top, none, front_w);
+                    g_pad_kind = keep;
+                    return hit2 >= 0 ? hit2 : hit;
+                });
                 pad_setup.draw(scale, kDim, [&](const char* target, float w, float h) {
                     draw_pad_picture(dcp::padlayout::action_for_step(target), w, h);
                 });

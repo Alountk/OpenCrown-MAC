@@ -74,7 +74,7 @@ Checked by running the script by hand from an unzipped copy, with an unpacked ga
 
 ## Controllers
 
-PlayStation and Xbox controllers work out of the box: the game reads them through SDL's gamepad API, which already maps them. The launcher's Controls page draws the controller you have connected (PlayStation's for any other or none) with a label on every button showing the key bound to it. Hover a label to colour its button; click it to rebind.
+PlayStation and Xbox controllers work out of the box: the game reads them through SDL's gamepad API, which already maps them. The launcher's Controls page draws a PlayStation controller with a label on every button showing the key bound to it. Hover a label to colour its button; click it to rebind.
 
 ![The controller drawings of the Controls page: PlayStation and Xbox, front and top views](img/mac-controllers.png)
 
@@ -82,7 +82,7 @@ For any other controller, or if buttons do the wrong thing, use **Set up a gamep
 
 On an Xbox pad the View button takes the place of the PlayStation touchpad click.
 
-To swap buttons on one pad, use **Gamepad buttons...** on the Controls page: pick a connected gamepad, click a game button and press the physical button it should use. Each pad keeps its own layout, saved in `pad_buttons.ini` in your user folder (delete the file or use **Restore this gamepad's defaults** to undo). A pad is identified by its serial number when SDL reports one (two identical pads stay apart); otherwise by model and order of connection, so identical pads without a serial may swap layouts if you plug them in a different order. Which player each pad controls is still decided by the game. Sticks are not remapped. No recompile is needed.
+To swap buttons on one pad, use **Gamepad buttons...** on the Controls page: pick a connected gamepad (its drawing, Xbox's or PlayStation's, appears), click a button on it and press the button of that gamepad that should act as it. Each pad keeps its own layout, saved in `pad_buttons.ini` in your user folder (delete the file or use **Restore this gamepad's defaults** to undo). A pad is identified by its serial number when SDL reports one (two identical pads stay apart); otherwise by model and order of connection, so identical pads without a serial may swap layouts if you plug them in a different order. Which player each pad controls is still decided by the game. Sticks are not remapped. No recompile is needed.
 
 ## Checking the recompiler
 

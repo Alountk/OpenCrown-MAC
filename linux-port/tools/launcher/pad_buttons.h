@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -38,9 +39,14 @@ public:
     // Waiting for a press: launcher menus must not act on the controller meanwhile.
     bool capturing() const { return open_ && capture_ >= 0; }
 
-    void draw(float scale, const ImVec4& dim) {
+    // `drawing(xbox, actions, values, capture)` draws the controller (PlayStation's or Xbox's) with a clickable label per entry
+    // and returns the index clicked, or -1: it lives in main.cpp next to the Controls page drawings.
+    template <class Drawing>
+    void draw(float scale, const ImVec4& dim, Drawing&& drawing) {
         if (!open_) return;
-        ImGui::SetNextWindowSize(ImVec2(640 * scale, 620 * scale), ImGuiCond_Always);
+        // As large as the drawing likes, but never larger than the launcher window (Close must stay reachable).
+        const ImVec2 room = ImGui::GetMainViewport()->Size;
+        ImGui::SetNextWindowSize(ImVec2(std::min(1000 * scale, room.x - 24 * scale), std::min(820 * scale, room.y - 24 * scale)), ImGuiCond_Always);
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) return;
         if (ready_) SDL_UpdateGamepads();
@@ -53,7 +59,7 @@ public:
             if (selected_ >= int(pads.size())) selected_ = 0, capture_ = -1;
             // The list is by index: if the pad being captured is gone or moved, drop the capture.
             if (capture_ >= 0 && pads[size_t(selected_)].id != capture_id_) capture_ = -1;
-            ImGui::TextColored(dim, "Pick a gamepad, click a game button, then press the button you want for it. Esc cancels.");
+            ImGui::TextColored(dim, "Click a button on the drawing, then press the button of this gamepad that should act as it (\"A <- B\": A is triggered by B). Esc cancels.");
             ImGui::SetNextItemWidth(-1);
             if (ImGui::BeginCombo("##pad", pads[size_t(selected_)].label.c_str())) {
                 for (int i = 0; i < int(pads.size()); ++i)
@@ -64,7 +70,7 @@ public:
                 ImGui::TextColored(dim, "Saved for this gamepad only.");
             else
                 ImGui::TextColored(dim, "This gamepad has no serial number: saved by model and order (it follows the same slot if you swap two of them).");
-            draw_table(pads[size_t(selected_)], scale);
+            draw_table(pads[size_t(selected_)], scale, drawing);
         }
         ImGui::Spacing();
         if (ImGui::Button("Close")) close();
@@ -77,7 +83,7 @@ private:
     struct Pad {
         SDL_Gamepad* g;
         std::string id, label;
-        bool serial_known;
+        bool serial_known, xbox;
     };
 
     std::string path_, message_;
@@ -87,17 +93,19 @@ private:
     padremap::Store store_;
     std::vector<SDL_Gamepad*> opened_;
 
-    static const char* game_label(int b) {
-        static const char* const k[padremap::kBtnCount] = {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "L3", "R3",
-                                                           "Options", "Touchpad", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
-        return k[b];
+    // Name of physical button `s` on the drawn controller.
+    static const char* phys_label(int s, bool xbox) {
+        static const char* const ps[padremap::kBtnCount] = {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "L3", "R3",
+                                                            "Options", "Touchpad", "Up", "Down", "Left", "Right"};
+        static const char* const xb[padremap::kBtnCount] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS",
+                                                            "Menu", "View", "Up", "Down", "Left", "Right"};
+        return (xbox ? xb : ps)[s];
     }
-    static const char* phys_label(int s) {
-        static const char* const k[padremap::kBtnCount] = {
-            "Bottom button (Cross / A)", "Right button (Circle / B)", "Left button (Square / X)", "Top button (Triangle / Y)",
-            "L1 / left bumper", "R1 / right bumper", "L2 / left trigger", "R2 / right trigger", "Left stick click",
-            "Right stick click", "Options / Start / Menu", "Touchpad / Back / View", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
-        return k[s];
+    // The input.ini-style action name of the drawing's zone for game button `b` (pad_layout.h).
+    static const char* zone_action(int b) {
+        static const char* const k[padremap::kBtnCount] = {"cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3",
+                                                           "options", "touchpad", "dpad_up", "dpad_down", "dpad_left", "dpad_right"};
+        return k[b];
     }
 
     // Is physical button `s` of the pad held (same reading as the game: triggers count past a threshold).
@@ -130,7 +138,9 @@ private:
             const int ordinal = ++seen[v << 16 | p];
             char label[160];
             std::snprintf(label, sizeof label, "%d: %s%s%s", i + 1, name ? name : "Gamepad", known ? "  " : "", known ? serial : "");
-            out.push_back({g, padremap::pad_id(known ? serial : "", v, p, ordinal), label, known});
+            const SDL_GamepadType type = SDL_GetGamepadType(g);
+            const bool xbox = type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE;  // anything else is drawn as a PlayStation pad
+            out.push_back({g, padremap::pad_id(known ? serial : "", v, p, ordinal), label, known, xbox});
         }
         SDL_free(ids);
         return out;
@@ -143,7 +153,8 @@ private:
         message_ = f.fail() ? "Could not save " + path_ : "";
     }
 
-    void draw_table(const Pad& pad, float scale) {
+    template <class Drawing>
+    void draw_table(const Pad& pad, float scale, Drawing& drawing) {
         const padremap::Map map = store_.get(pad.id);
         // Capture: wait until every button is released, then the first press is the new button.
         if (capture_ >= 0) {
@@ -160,25 +171,17 @@ private:
                 capture_ = -1;
             }
         }
-        if (ImGui::BeginTable("##map", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 400 * scale))) {
-            ImGui::TableSetupColumn("Game button", ImGuiTableColumnFlags_WidthFixed, 130 * scale);
-            ImGui::TableSetupColumn("Pressed on this gamepad");
-            ImGui::TableHeadersRow();
-            for (int b = 0; b < padremap::kBtnCount; ++b) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted(game_label(b));
-                ImGui::TableNextColumn();
-                const bool waiting = capture_ == b;
-                std::string text = waiting ? "Press a button..." : phys_label(map[size_t(b)]);
-                if (!waiting && map[size_t(b)] != b) text += "  (changed)";
-                ImGui::PushID(b);
-                if (ImGui::Button((text + "###b").c_str(), ImVec2(-1, 0))) capture_ = waiting ? -1 : b, armed_ = false, capture_id_ = pad.id;
-                ImGui::PopID();
-            }
-            ImGui::EndTable();
+        // Each label is a button of the drawn pad, followed by the physical button that acts as it.
+        std::vector<std::string> actions, values;
+        for (int b = 0; b < padremap::kBtnCount; ++b) {
+            actions.push_back(zone_action(b));
+            values.push_back(std::string("<- ") + phys_label(map[size_t(b)], pad.xbox));
         }
+        if (ImGui::BeginChild("##drawing", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 2.2f))) {
+            const int hit = drawing(pad.xbox, actions, values, capture_);
+            if (hit >= 0) capture_ = capture_ == hit ? -1 : hit, armed_ = false, capture_id_ = pad.id;
+        }
+        ImGui::EndChild();
         if (ImGui::Button("Restore this gamepad's defaults")) {
             store_.reset(pad.id);
             save();
