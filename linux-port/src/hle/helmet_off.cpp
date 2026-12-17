@@ -45,11 +45,15 @@ uint64_t g_base = 0;
 thread_local rt::Ctx* t_ctx = nullptr;  // the hook that is running: its context is the one call_guest needs
 #endif
 // The engine's own relocation of a loaded MBS file (0x57a520).
-void relocate(uint64_t buf) {
+// Recompiled build: only inside the load hook (the game's own thread, t_ctx set); false anywhere else.
+bool relocate(uint64_t buf) {
 #ifdef __x86_64__
     reinterpret_cast<Fn1>(g_base + kReloc)(buf);
+    return true;
 #else
-    if (t_ctx) rt::call_guest(t_ctx, g_base + kReloc, buf);
+    if (!t_ctx) return false;
+    rt::call_guest(t_ctx, g_base + kReloc, buf);
+    return true;
 #endif
 }
 bool g_on[6] = {false, false, false, false, false, false};  // [0] Fighter, [1] Elf, [2] Sorceress, [3] Dwarf, [4] Amazon, [5] Wizard (hood ON)
@@ -155,7 +159,10 @@ uint64_t image_for(const uint8_t* buf) {
         g_built.push_back(std::move(b));
         return 0;
     }
-    reinterpret_cast<Fn1>(g_base + kReloc)(reinterpret_cast<uint64_t>(b->data()));  // the engine's own relocation
+    if (!relocate(reinterpret_cast<uint64_t>(b->data()))) {  // the engine's own relocation
+        std::fprintf(stderr, "helmet_off: %.32s: the engine's relocation can only run from the load hook; helmet stays\n", stem(buf));
+        return 0;  // not cached: the next load (inside the hook) can still build it
+    }
     b->ok = (b->data()[0x17] & 4) != 0;
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "helmet_off: %.32s rebuilt in %.1f ms: parts %u -> %u, positions %u -> %u, cells %u "
