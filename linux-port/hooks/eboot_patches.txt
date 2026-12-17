@@ -35,6 +35,8 @@ site 464b53  e898c8baff            skip   # fight lock: camera lease, left edge
 site 464b65  e9a6c8baff            ret    # fight lock: camera lease, right edge (a tail jump)
 site 0f3ed8  e873d5f1ff            skip   # fight lock: clamp
 site 0f3f5e  e8edd4f1ff            skip
+site 011430  8b87cc000000          ret    # fight lock: camera lease getters (left, right edge); the hook answers for the clamps only
+site 011440  8b87d0000000          ret
 
 # msg_trace (DCP_TRACE_MSG=1), see src/hle/msg_trace.cpp: the entries of the UI text setters (id in esi / edx); they only log
 site 5915d0  55                    -   # SetText(id)
