@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "../common/input_defaults.h"
+#include "../common/pad_remap.h"
 #include "hle/input.h"
 #include "render/capture.h"
 #include "quit_combo.h"
@@ -205,6 +206,12 @@ public:
     void set_blocked(bool b) override { blocked_ = b; }
     bool quit_requested() const override { return quit_.load(); }
 
+    // pad_buttons.ini, read once at start (the launcher writes it before Play).
+    void set_remap(dcp::padremap::Store r) {
+        remap_ = std::move(r);
+        rescan();  // the pads found at construction were mapped before this file was read
+    }
+
     void update(SDL_Window* win) override {
         dcp::hle::PadState s[4];
         // OS cursor hidden while playing; shown for text boxes.
@@ -217,11 +224,13 @@ public:
             return;
         }
         std::vector<SDL_Gamepad*> pads;
+        std::vector<dcp::padremap::Map> maps;
         {
             std::lock_guard<std::mutex> lk(mu_);
             pads = pads_;
+            maps = pad_maps_;
         }
-        for (size_t i = 0; i < pads.size() && i < 4; ++i) read_gamepad(pads[i], &s[i]);
+        for (size_t i = 0; i < pads.size() && i < 4; ++i) read_gamepad(pads[i], maps[i], &s[i]);
 #ifdef __APPLE__
         bool combo = false;  // Select + Start on any real gamepad (not the keyboard bindings)
         for (SDL_Gamepad* g : pads)
@@ -294,28 +303,42 @@ private:
                 SDL_free(mapping);
             }
         }
+        std::vector<dcp::padremap::Map> maps;
+        std::map<uint32_t, int> seen;  // vendor:product -> pads of that model so far (the ordinal when there is no serial)
+        for (SDL_Gamepad* g : pads) {
+            const unsigned v = SDL_GetGamepadVendor(g), pr = SDL_GetGamepadProduct(g);
+            const char* serial = SDL_GetGamepadSerial(g);
+            const int ordinal = ++seen[v << 16 | pr];
+            maps.push_back(remap_.get(dcp::padremap::pad_id(serial ? serial : "", v, pr, ordinal)));
+        }
         pads_ = pads;
+        pad_maps_ = maps;
     }
 
-    static void read_gamepad(SDL_Gamepad* g, dcp::hle::PadState* s) {
-        static const std::pair<SDL_GamepadButton, uint32_t> kMap[] = {
-            {SDL_GAMEPAD_BUTTON_SOUTH, kCross}, {SDL_GAMEPAD_BUTTON_EAST, kCircle}, {SDL_GAMEPAD_BUTTON_WEST, kSquare},
-            {SDL_GAMEPAD_BUTTON_NORTH, kTriangle}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, kL1},
-            {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, kR1}, {SDL_GAMEPAD_BUTTON_LEFT_STICK, kL3},
-            {SDL_GAMEPAD_BUTTON_RIGHT_STICK, kR3}, {SDL_GAMEPAD_BUTTON_START, kOptions},
-            {SDL_GAMEPAD_BUTTON_BACK, kTouchpad}, {SDL_GAMEPAD_BUTTON_DPAD_UP, kUp}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, kDown},
-            {SDL_GAMEPAD_BUTTON_DPAD_LEFT, kLeft}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, kRight},
+    static void read_gamepad(SDL_Gamepad* g, const dcp::padremap::Map& map, dcp::hle::PadState* s) {
+        using namespace dcp::padremap;
+        // The pad's physical buttons (same order as the game buttons), then each game button reads the one it is mapped to.
+        const bool phys[kBtnCount] = {
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST)),
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_NORTH)),
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)),
+            (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7) > 0x20, (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7) > 0x20,
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_STICK)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_STICK)),
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)),
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN)),
+            bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT)), bool(SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)),
         };
-        for (auto& [b, bit] : kMap)
-            if (SDL_GetGamepadButton(g, b)) s->buttons |= bit;
+        static const uint32_t kBit[kBtnCount] = {kCross, kCircle, kSquare, kTriangle, kL1, kR1, kL2, kR2, kL3, kR3, kOptions, kTouchpad,
+                                                 kUp, kDown, kLeft, kRight};
+        for (int b = 0; b < kBtnCount; ++b)
+            if (phys[map[size_t(b)]]) s->buttons |= kBit[b];
         s->lx = axis_u8(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX));
         s->ly = axis_u8(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY));
         s->rx = axis_u8(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX));
         s->ry = axis_u8(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY));
-        s->l2 = uint8_t(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
-        s->r2 = uint8_t(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
-        if (s->l2 > 0x20) s->buttons |= kL2;
-        if (s->r2 > 0x20) s->buttons |= kR2;
+        // L2 / R2 analog value: the trigger itself unless another button was put on that game trigger (then fully pressed).
+        s->l2 = map[L2] == L2 ? uint8_t(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7) : (phys[map[L2]] ? 255 : 0);
+        s->r2 = map[R2] == R2 ? uint8_t(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7) : (phys[map[R2]] ? 255 : 0);
         // DualShock 4 / DualSense touchpad: normalised fingers -> 1920 x 943 touchpad coordinates. Steam Deck (two
         // pads, deck_trackpads on): the right pad is the touchpad, the left pad click is the town map.
         auto r = dcp::touch::route_touchpads(SDL_GetNumGamepadTouchpads(g), g_deck_trackpads);
@@ -329,6 +352,7 @@ private:
                 }
             }
         }
+        if (map[Touchpad] != Touchpad) return;  // Touchpad moved to another button: the pad's own touchpad click no longer opens it
         if (r.misc2_is_touchpad && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_MISC2)) s->buttons |= kTouchpad;
         if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
             s->buttons |= kTouchpad;
@@ -475,6 +499,8 @@ private:
     uint8_t finger_id_ = 0;
     std::mutex mu_;
     std::vector<SDL_Gamepad*> pads_;
+    std::vector<dcp::padremap::Map> pad_maps_;  // by pad: which physical button acts as each game button (pad_buttons.ini)
+    dcp::padremap::Store remap_;
     dcp::hle::PadState snap_[4];
     Rumble rumble_[4];
     const bool rumble_on_ = [] { const char* r = std::getenv("DCP_RUMBLE"); return !r || std::strcmp(r, "0") != 0; }();
@@ -562,6 +588,12 @@ SdlInputPump* install_sdl_input(const std::string& dir, bool wrap_script) {
         std::fprintf(stderr, "input: wrote default bindings to %s\n", ini_path.c_str());
     }
     auto src = std::make_unique<SdlInput>(std::move(binds), wrap_script ? dcp::hle::take_input_source() : nullptr);
+    if (std::ifstream pf(dir + "/pad_buttons.ini"); pf) {
+        std::stringstream ss;
+        ss << pf.rdbuf();
+        src->set_remap(dcp::padremap::parse(ss.str()));
+        std::fprintf(stderr, "input: pad button remap from %s/pad_buttons.ini\n", dir.c_str());
+    }
     SdlInputPump* pump = src.get();
     dcp::hle::set_input_source(std::move(src));
     return pump;

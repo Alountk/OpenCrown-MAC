@@ -4,6 +4,11 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## Unreleased
+
+- **Per-gamepad button remap.** **Gamepad buttons...** on the Controls page lists the connected gamepads and lets you choose which physical button each game button uses, separately for every pad (`pad_buttons.ini`). Pads are told apart by serial number when they have one, otherwise by model and connection order. Without the file nothing changes. No recompile is needed.
+- Not checked: Macs other than an M2 Pro; an Xbox One pad over Bluetooth reports no serial.
+
 ## 1.2-mac.4
 
 - **RecompLauncher support.** The release also carries a `macos-arm64.zip` with the app, `opencrown-rl.sh` and `recomplauncher.json`: [RecompLauncher](https://recomplauncher.com) asks for your CUSA10454 folder or PKG, builds the game from it and starts it, keeping saves and settings in its own data folder (see `docs/MAC.md`).
