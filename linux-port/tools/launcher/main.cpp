@@ -67,6 +67,7 @@ extern char** environ;
 #include "../common/save_check.h"
 #include "pad_images.h"
 #include "pad_layout.h"
+#include "pad_buttons.h"
 #include "pad_setup.h"
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
@@ -2063,6 +2064,7 @@ int main(int argc, char** argv) {
     bool open_bad_saves = false;
     int capture = -1;      // index into ctl.binds awaiting a key / mouse button
     dcp::PadSetup pad_setup;
+    dcp::PadButtons pad_buttons;
     bool reset_pad_setups = false;
     bool first = true;
     int page = 0;          // index into the page names (sidebar)
@@ -2182,7 +2184,7 @@ int main(int argc, char** argv) {
 
         // Gamepad: read (closed while the game runs), then decide this frame's own actions from the state ImGui ended
         // the last frame with (B on a page = back to the sidebar, B in a dialog = close it, L1/R1 = page, Start = Play).
-        pad.update(game.proc == 0 && !pad_setup.capturing());
+        pad.update(game.proc == 0 && !pad_setup.capturing() && !pad_buttons.capturing());
         if (!pad.pads.empty()) g_pad_kind = pad.kind();  // pads are closed while the game runs or the setup listens: keep the last one
         if (pad.touched) {
             input = Input::Pad;
@@ -2451,6 +2453,9 @@ int main(int argc, char** argv) {
                     reset_pad_setups = false;
                     pad_setup.open(user + "/gamepad_mappings.txt");
                 }
+                ImGui::SameLine();
+                if (ImGui::Button("Gamepad buttons...")) pad_buttons.open(user + "/pad_buttons.ini");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Change which button does what, separately for each connected gamepad.");
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
@@ -2555,6 +2560,7 @@ int main(int argc, char** argv) {
                 }
                 ImGui::SameLine();
                 ImGui::TextColored(kDim, "%s", status.c_str());
+                pad_buttons.draw(scale, kDim);
                 pad_setup.draw(scale, kDim, [&](const char* target, float w, float h) {
                     draw_pad_picture(dcp::padlayout::action_for_step(target), w, h);
                 });
