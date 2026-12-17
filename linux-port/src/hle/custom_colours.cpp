@@ -34,8 +34,13 @@
 
 #include <strings.h>
 #include <sys/mman.h>
-#include <sys/uio.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#else
+#include <sys/uio.h>
+#endif
 
 #include <cerrno>
 #include <chrono>
@@ -44,8 +49,14 @@
 #include "hle/common.h"
 #include "hle/helmet_off.h"
 #include "loader/hle.h"
+#include "platform/compat.h"
 #include "render/element_swap.h"
 #include "render/sprite_sheet.h"
+#ifndef __x86_64__
+#include "dcp_abi.h"       // recompiled build: vtable slots point at host functions (register_host_function + thunk)
+#include "dcp_dispatch.h"  // and the patched instructions are site hooks (hooks/eboot_patches.txt)
+#include "dcp_guest.h"
+#endif
 
 namespace dcp::custom_colours {
 namespace {
@@ -155,6 +166,22 @@ using F1 = DCP_SYSV uint64_t (*)(uint64_t);
 using F2 = DCP_SYSV uint64_t (*)(uint64_t, uint64_t);
 using F4 = DCP_SYSV uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
 
+// A call of a function of the game by address. Recompiled build: through the guest context of the hook or host function
+// that is running (call_guest); 0 outside one (nothing of this module calls the game from another thread).
+template <class T> using U64 = uint64_t;
+template <class... A> uint64_t gcall(uint64_t fn, A... a) {
+#ifdef __x86_64__
+    using F = DCP_SYSV uint64_t (*)(U64<A>...);
+    return reinterpret_cast<F>(fn)(uint64_t(a)...);
+#else
+    if (!rt::g_current_ctx) {
+        std::fprintf(stderr, "custom_colours: game call %llx outside a hook; skipped\n", (unsigned long long)fn);
+        return 0;
+    }
+    return rt::call_guest(fn, uint64_t(a)...);
+#endif
+}
+
 uint64_t g_base = 0;
 PlanSink g_sink = nullptr;
 bool g_sprite = false;           // Custom Sprite (colour 6) available
@@ -176,6 +203,17 @@ bool readable(uint64_t a, size_t n) {
     if (a < 0x10000) return false;
     // Every page of [a, a+n) mapped and readable: process_vm_readv on ourselves stops with a short count at the first
     // unreadable page instead of faulting (same probe as render/backend.cpp).
+#ifdef __APPLE__
+    // Every page of [a, a+n) mapped and readable: one byte of each page through the kernel, which fails instead of faulting.
+    constexpr uint64_t kPage = 16384;
+    for (uint64_t x = a & ~(kPage - 1); x < a + n; x += kPage) {
+        uint8_t b;
+        mach_vm_size_t got = 0;
+        if (mach_vm_read_overwrite(mach_task_self(), x < a ? a : x, 1, reinterpret_cast<mach_vm_address_t>(&b), &got) != KERN_SUCCESS || got != 1)
+            return false;
+    }
+    return true;
+#else
     constexpr uint64_t kPage = 4096;
     uint8_t sink[64];
     iovec local[64], remote[64];
@@ -187,6 +225,7 @@ bool readable(uint64_t a, size_t n) {
     ssize_t r = process_vm_readv(getpid(), local, unsigned(k), remote, unsigned(k), 0);
     if (r < 0 && (errno == ENOSYS || errno == EPERM)) return true;  // syscall filtered (some sandboxes): assume mapped
     return r == k;
+#endif
 }
 
 // ---- persistence ------------------------------------------------------------------------------------------------
@@ -259,7 +298,7 @@ uint64_t player_hero() {
     if (!readable(ctx + 0xe8, 8)) return 0;
     uint64_t sys = rd<uint64_t>(ctx + 0xe8);
     if (!readable(sys + 0x20eb15, 1)) return 0;
-    uint64_t file = reinterpret_cast<F1>(g_base + kSaveFile)(sys);
+    uint64_t file = gcall(g_base + kSaveFile, sys);
     if (!readable(file + kFilePlayerUid, 4) || !readable(file + kFileHeroes, size_t(kHeroCount) * kHeroSize)) return 0;
     int32_t uid = rd<int32_t>(file + kFilePlayerUid);
     if (uid == -1) return 0;
@@ -382,7 +421,7 @@ void restore_path(uint64_t res) {
 }
 
 DCP_SYSV void on_set_path(uint64_t res, uint64_t path) {
-    reinterpret_cast<F2>(g_base + kSetPath)(res, path);
+    gcall(g_base + kSetPath, res, path);
     auto [file, n] = std_string(res + 0xb0);
     if (!file) return;
     const size_t t = std::strlen(helmet_off::kAliasTag);
@@ -455,7 +494,7 @@ DCP_SYSV uint64_t ftx_update(uint64_t res) {
         }
     }
     const bool ours = rd<uint8_t>(res + 0x5c) == 0 && [&] { auto [k, n] = std_string(res + 0xd8); return k && key_class(k, n); }();
-    uint64_t r = reinterpret_cast<F1>(g_base + kFtxUpdate)(res);
+    uint64_t r = gcall(g_base + kFtxUpdate, res);
     if (ours && g_log) {  // records: vector at +0x160..+0x168, 0x58 each (+0x08 GPU, +0x10 source, +0x48 allocation)
         for (uint64_t p = rd<uint64_t>(res + 0x160), e = rd<uint64_t>(res + 0x168); p && p < e; p += 0x58)
             std::fprintf(stderr, "custom_colours: record gpu %llx src %llx alloc %llx flags %02x\n",
@@ -470,6 +509,20 @@ DCP_SYSV uint64_t ftx_update(uint64_t res) {
 Looks g_looks;
 uint32_t g_nonce = 0;           // this machine's heroes (16-byte block: magic, choice, nonce, check)
 uint64_t g_orig_body = 0;       // the original 0x25370 entry (relay A's tail): (cls, colour) -> name
+#ifndef __x86_64__
+thread_local bool t_body_bypass = false;  // recompiled build: the next 0x25370 entry skips body_name() (its site hook)
+#endif
+// 0x25370 without body_name(): the colour's own name.
+const char* orig_body(int cls, int col) {
+#ifdef __x86_64__
+    return reinterpret_cast<const char*>(gcall(g_orig_body, uint64_t(int64_t(cls)), uint64_t(col)));
+#else
+    t_body_bypass = true;
+    const char* r = reinterpret_cast<const char*>(gcall(g_base + kBodyName, uint64_t(int64_t(cls)), uint64_t(col)));
+    t_body_bypass = false;
+    return r;
+#endif
+}
 std::set<std::string> g_names;  // interned look / alias names (RefreshAppearance keeps the pointer; never freed)
 std::map<std::string, uint64_t> g_held;  // bank names we requested ourselves (one reference each, kept)
 std::map<uint64_t, std::string> g_last_body, g_last_bank;  // player -> last name handed out (log on change)
@@ -526,7 +579,7 @@ uint64_t player_slot(uint64_t player) {
     if (!readable(player + kPlayerInfo, 8)) return 0;
     uint64_t info = rd<uint64_t>(player + kPlayerInfo);
     if (!readable(info, 0xa78) || !readable(rd<uint64_t>(info), 0xd8)) return 0;
-    uint64_t slot = reinterpret_cast<F1>(g_base + kInfoSlot)(info);
+    uint64_t slot = gcall(g_base + kInfoSlot, info);
     return readable(slot, kHeroSize) ? slot : 0;
 }
 
@@ -604,7 +657,7 @@ DCP_SYSV const char* body_for_player(uint64_t player) {
     uint64_t info_p = readable(player + kPlayerInfo, 8) ? rd<uint64_t>(player + kPlayerInfo) : 0;
     if (!readable(info_p + kInfoColour, 1)) return nullptr;
     const int cls = rd<int8_t>(info_p + kInfoClass), colour = rd<uint8_t>(info_p + kInfoColour);
-    auto orig = [&](int col) { return reinterpret_cast<const char*>(reinterpret_cast<F2>(g_orig_body)(uint64_t(int64_t(cls)), uint64_t(col))); };
+    auto orig = [&](int col) { return orig_body(cls, col); };
     if (colour == kSpriteColour && g_sprite && class_info(cls)) {  // this machine's own heroes only; others: colour 00
         std::lock_guard<std::recursive_mutex> lk(g_mu);
         const uint64_t slot = player_slot(player);
@@ -659,7 +712,7 @@ DCP_SYSV const char* body_for_player(uint64_t player) {
 // name, so a name handed out must already be loaded. Until then the plain bank (default skin) and the alias is
 // requested (preloaded) so it is there at the next transition, where refresh_player() re-binds.
 DCP_SYSV const char* bank_for_player(uint64_t player) {
-    const char* base = reinterpret_cast<const char*>(reinterpret_cast<F1>(g_base + kMbsName)(player));
+    const char* base = reinterpret_cast<const char*>(gcall(g_base + kMbsName, player));
     uint64_t info_p = readable(player + kPlayerInfo, 8) ? rd<uint64_t>(player + kPlayerInfo) : 0;
     const int cls = readable(info_p + kInfoClass, 1) ? rd<int8_t>(info_p + kInfoClass) : -1;
     ClassInfo* cinfo = class_info(cls);
@@ -693,8 +746,8 @@ DCP_SYSV const char* bank_for_player(uint64_t player) {
 uint64_t held(const char* name) {
     auto it = g_held.find(name);
     if (it != g_held.end()) return it->second;
-    uint64_t mgr = rd<uint64_t>(reinterpret_cast<F1>(g_base + kResMgr)(0) + 0x48);
-    uint64_t res = reinterpret_cast<F2>(g_base + kResRequest)(mgr, reinterpret_cast<uint64_t>(name));
+    uint64_t mgr = rd<uint64_t>(gcall(g_base + kResMgr, 0) + 0x48);
+    uint64_t res = gcall(g_base + kResRequest, mgr, reinterpret_cast<uint64_t>(name));
     g_held[name] = res;
     if (g_log) std::fprintf(stderr, "custom_colours: requested bank %s (resource %p)\n", name, reinterpret_cast<void*>(res));
     return res;
@@ -739,7 +792,7 @@ DCP_SYSV uint64_t refresh_player(uint64_t player) {
         const uint64_t anim = player + kPlayerAnim;
         const uint64_t cur = readable(anim + kAnimMbs, 8) ? rd<uint64_t>(anim + kAnimMbs) : 0;
         const char* want = readable(rd<uint64_t>(player), 0xa80) ? reinterpret_cast<const char*>(
-                               reinterpret_cast<F1>(rd<uint64_t>(rd<uint64_t>(player) + 0xa78))(player)) : nullptr;
+                               gcall(rd<uint64_t>(rd<uint64_t>(player) + 0xa78), player)) : nullptr;
         // Only a change between a class bank and its alias (a frog's FROG00.MBS etc. is left alone).
         auto plain = [](const char* s, size_t n) {
             std::string r(s + after_slash(s, n), s + n);
@@ -757,11 +810,11 @@ DCP_SYSV uint64_t refresh_player(uint64_t player) {
                 const bool loaded = readable(res + kResLoaded, 1) && (rd<uint8_t>(res + kResLoaded) & 1);
                 std::fprintf(stderr, "custom_colours: player %p bank %.*s -> %s: %s\n", reinterpret_cast<void*>(player), int(kn), k, want,
                              loaded ? "re-bound" : "not loaded yet, next transition");
-                if (loaded) reinterpret_cast<F1>(g_base + kBindSprite)(player);
+                if (loaded) gcall(g_base + kBindSprite, player);
             }
         }
     }
-    return reinterpret_cast<F1>(rd<uint64_t>(rd<uint64_t>(player) + 0x8b0))(player);
+    return gcall(rd<uint64_t>(rd<uint64_t>(player) + 0x8b0), player);
 }
 
 // P4: replaces `call 0x56e520` at 0x58677a. 0x52a30 / 0x53170 look a sprite's sound timeline up by the bound bank's
@@ -777,24 +830,24 @@ DCP_SYSV uint64_t otb_find(uint64_t otb, const char* key) {
         if (g_log) std::fprintf(stderr, "custom_colours: sound table of %s read as %s\n", key, buf);
         key = buf;
     }
-    return reinterpret_cast<F2>(g_base + kOtbFind)(otb, reinterpret_cast<uint64_t>(key));
+    return gcall(g_base + kOtbFind, otb, reinterpret_cast<uint64_t>(key));
 }
 
 // ---- hooks: menu --------------------------------------------------------------------------------------------------
 
 void set_str(uint64_t text, const char* s) {
-    reinterpret_cast<F2>(g_base + kSetMsgId)(text, uint64_t(int64_t(-1)));
-    reinterpret_cast<F2>(g_base + kSetString)(text, reinterpret_cast<uint64_t>(s));
-    reinterpret_cast<F1>(g_base + kTextRefresh)(text);
+    gcall(g_base + kSetMsgId, text, uint64_t(int64_t(-1)));
+    gcall(g_base + kSetString, text, reinterpret_cast<uint64_t>(s));
+    gcall(g_base + kTextRefresh, text);
 }
 void set_id(uint64_t text, int id) {
-    reinterpret_cast<F2>(g_base + kSetMsgId)(text, uint64_t(int64_t(id)));
-    reinterpret_cast<F1>(g_base + kTextRefresh)(text);
+    gcall(g_base + kSetMsgId, text, uint64_t(int64_t(id)));
+    gcall(g_base + kTextRefresh, text);
 }
-uint64_t row(uint64_t list, int i) { return reinterpret_cast<F2>(g_base + kGetItem)(list, uint64_t(i)); }
+uint64_t row(uint64_t list, int i) { return gcall(g_base + kGetItem, list, uint64_t(i)); }
 void se(uint64_t list, int id) {
     uint64_t vt = rd<uint64_t>(list);
-    reinterpret_cast<F2>(rd<uint64_t>(vt + 0xb0))(list, uint64_t(id));
+    gcall(rd<uint64_t>(vt + 0xb0), list, uint64_t(id));
 }
 
 DCP_SYSV void custom_text(uint64_t text, uint64_t hero) {
@@ -804,7 +857,7 @@ DCP_SYSV void custom_text(uint64_t text, uint64_t hero) {
 
 // Page rows, same order for every class: the headgear toggle, headgear colour, hair, clothes top to bottom, skin, Back. The list shows only those; 0x3a0bd0 sets 8 again.
 void set_row_count(uint64_t list, int n) {
-    reinterpret_cast<F2>(rd<uint64_t>(rd<uint64_t>(list) + 0xe0))(list, uint64_t(n));
+    gcall(rd<uint64_t>(rd<uint64_t>(list) + 0xe0), list, uint64_t(n));
 }
 
 void text_value(uint64_t list, int r) {
@@ -823,7 +876,7 @@ void plain_row0_value(uint64_t list) {
     if (!r0 || !r1) return;
     uint64_t to = r0 + kRowValue, from = r1 + kRowValue;
     for (uint32_t o : {0xf4u, 0xf8u, 0x130u, 0x134u, 0x138u, 0x13cu}) wr<uint32_t>(to + o, rd<uint32_t>(from + o));
-    reinterpret_cast<F2>(g_base + kSetFont)(to, rd<uint32_t>(from + 0x200));
+    gcall(g_base + kSetFont, to, rd<uint32_t>(from + 0x200));
 }
 
 void enter_page(uint64_t list) {
@@ -849,7 +902,7 @@ void enter_page(uint64_t list) {
 
 void leave_page(uint64_t list) {
     g_menu.custom = false;
-    reinterpret_cast<F2>(g_base + kRefreshRows)(list, list + kListHero);  // the game's own texts for every row
+    gcall(g_base + kRefreshRows, list, list + kListHero);  // the game's own texts for every row
     for (int r : {0, 3, 4, 5, 6, 7})
         if (uint64_t it = row(list, r)) {
             if (r >= 3 && r <= 6) set_str(it + kRowValue, "");
@@ -863,12 +916,12 @@ DCP_SYSV int32_t row_input(uint64_t list, uint32_t left, uint32_t right, uint32_
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     const uint64_t now = hle::vblank_count(), hero = list + kListHero;
     if (!g_menu.open || list != g_menu.list)  // a second player's screen: the game's own row input only
-        return int32_t(reinterpret_cast<F4>(g_base + kRowInput)(list, left & 0xff, right & 0xff, confirm & 0xff));
+        return int32_t(gcall(g_base + kRowInput, list, left & 0xff, right & 0xff, confirm & 0xff));
     if (g_menu.custom && now - g_menu.last > 3) leave_page(list);  // another state ran (test play ...): the page is gone
     g_menu.last = now;
     int32_t r = -1;
     if (!g_menu.custom) {
-        r = int32_t(reinterpret_cast<F4>(g_base + kRowInput)(list, left & 0xff, right & 0xff, confirm & 0xff));
+        r = int32_t(gcall(g_base + kRowInput, list, left & 0xff, right & 0xff, confirm & 0xff));
         if ((confirm & 0xff) && rd<int32_t>(list + kListCursor) == 1 && custom_class(hero)) {
             se(list, kSeConfirm);
             enter_page(list);
@@ -900,7 +953,7 @@ DCP_SYSV int32_t row_input(uint64_t list, uint32_t left, uint32_t right, uint32_
 
 DCP_SYSV int32_t list_update(uint64_t list) {
     uint64_t fn = rd<uint64_t>(rd<uint64_t>(list) + 0x178);
-    int32_t r = int32_t(reinterpret_cast<F1>(fn)(list));
+    int32_t r = int32_t(gcall(fn, list));
     if (r == -2) {
         std::lock_guard<std::recursive_mutex> lk(g_mu);
         if (g_menu.custom && g_menu.list == list) {
@@ -913,7 +966,7 @@ DCP_SYSV int32_t list_update(uint64_t list) {
 
 // The screen's first frame: 0x3a0bd0 copies the hero into the list, then the session's choice is that hero's saved one.
 DCP_SYSV void session_open(uint64_t list, uint64_t hero) {
-    reinterpret_cast<F2>(g_base + kRefreshRows)(list, hero);
+    gcall(g_base + kRefreshRows, list, hero);
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (g_menu.open && g_menu.custom && g_menu.list != list) leave_page(g_menu.list);
     g_menu = Menu{};
@@ -938,7 +991,7 @@ void show_after_close(uint64_t list) {
 }
 
 DCP_SYSV int32_t states(uint64_t menu, uint64_t arg) {
-    int32_t r = int32_t(reinterpret_cast<F2>(g_base + kStates)(menu, arg));
+    int32_t r = int32_t(gcall(g_base + kStates, menu, arg));
     if (r == 0 || r == 1) {
         std::lock_guard<std::recursive_mutex> lk(g_mu);
         uint64_t list = menu + 0xf60;
@@ -952,14 +1005,14 @@ DCP_SYSV int32_t states(uint64_t menu, uint64_t arg) {
 }
 
 DCP_SYSV void commit(uint64_t list, uint64_t slot) {
-    reinterpret_cast<F2>(g_base + kCommit)(list, slot);
+    gcall(g_base + kCommit, list, slot);
     std::lock_guard<std::recursive_mutex> lk(g_mu);
     if (list != g_menu.list) return;
     uint64_t hero = list + kListHero;
     int32_t uid = rd<int32_t>(hero + kHeroUid);
     if (uid == -1 || uid == 0) {  // a new hero: commit wrote it to heroes[slot]
         uint64_t ctx = rd<uint64_t>(list + kListCtx);
-        uint64_t file = reinterpret_cast<F1>(g_base + kSaveFile)(rd<uint64_t>(ctx + 0xe8));
+        uint64_t file = gcall(g_base + kSaveFile, rd<uint64_t>(ctx + 0xe8));
         if (uint32_t(slot) < uint32_t(kHeroCount)) uid = rd<int32_t>(file + kFileHeroes + uint64_t(uint32_t(slot)) * kHeroSize + kHeroUid);
     }
     if (uid == -1) return;
@@ -975,6 +1028,7 @@ DCP_SYSV void commit(uint64_t list, uint64_t slot) {
 
 // ---- install ------------------------------------------------------------------------------------------------------
 
+#ifdef __x86_64__
 void write_code(uint8_t* at, const uint8_t* bytes, size_t n) {  // patch sites are in the r-x text segment
     uint64_t lo = reinterpret_cast<uint64_t>(at) & ~0xfffull, hi = (reinterpret_cast<uint64_t>(at) + n + 0xfff) & ~0xfffull;
     mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE | PROT_EXEC);
@@ -992,14 +1046,18 @@ uint8_t* alloc_near(uint64_t from, size_t size) {
     }
     return nullptr;
 }
+#endif  // __x86_64__
 
 void write_data(void* at, const void* bytes, size_t n) {  // vtable slots: the page may be r-- or rw- (loader/elf.cpp);
     // left rw- afterwards, so a writable data page never turns read-only under the game
-    uint64_t lo = reinterpret_cast<uint64_t>(at) & ~0xfffull, hi = (reinterpret_cast<uint64_t>(at) + n + 0xfff) & ~0xfffull;
-    mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE);
+    const uint64_t pg = uint64_t(sysconf(_SC_PAGESIZE)) - 1;  // 16 KiB on Apple Silicon: mprotect wants whole pages
+    uint64_t lo = reinterpret_cast<uint64_t>(at) & ~pg, hi = (reinterpret_cast<uint64_t>(at) + n + pg) & ~pg;
+    if (mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE) != 0)
+        std::fprintf(stderr, "custom_colours: cannot make %p writable (errno %d)\n", at, errno);
     std::memcpy(at, bytes, n);
 }
 
+#ifdef __x86_64__
 struct Emit {
     uint8_t* p;
     void b(std::initializer_list<uint8_t> v) { for (uint8_t x : v) *p++ = x; }
@@ -1024,10 +1082,12 @@ bool rel32(uint8_t* out, const uint8_t* to, const uint8_t* next) {
     std::memcpy(out, &v, 4);
     return true;
 }
+#endif  // __x86_64__
 
 bool call_to(uint8_t* base, uint32_t site, uint32_t target) {  // site holds `call target`
     uint8_t want[5] = {0xe8};
-    rel32(want + 1, base + target, base + site + 5);
+    const int32_t r = int32_t(int64_t(target) - int64_t(site + 5));
+    std::memcpy(want + 1, &r, 4);
     return std::memcmp(base + site, want, 5) == 0;
 }
 
@@ -1040,7 +1100,7 @@ void set_slot(uint8_t* base, uint32_t slot, uint64_t fn) {  // vtables are in th
 
 // Per player / online (H1 0x31344, H2 0x4376e8, H3 0x437614, H4 vt+0xac8, P1 vt+0xa78, P3 CUSTOMSET refresh calls).
 // Relays at page+0x300.. (relay page of install()). Skipped as a whole when any site differs.
-void install_players(uint8_t* base, uint8_t* page) {
+bool players_ok(uint8_t* base) {
     static const uint8_t kLoad[] = {0xc4, 0xc1, 0x7c, 0x10, 0x8e, 0x16, 0x01, 0x00, 0x00};  // vmovups ymm1,[r14+0x116]
     static const uint8_t kStore[] = {0xc5, 0xfc, 0x11, 0x8d, 0x66, 0xdd, 0xff, 0xff};      // vmovups [rbp-0x229a],ymm1
     static const uint8_t kAfter[] = {0x48, 0x8d, 0x5d, 0x80, 0x31, 0xd2};                  // lea rbx,[rbp-0x80] ; xor edx,edx
@@ -1058,10 +1118,20 @@ void install_players(uint8_t* base, uint8_t* page) {
     ok = ok && slot_is(base, kBodyVtFighter, kBodyFnFighter);
     for (uint32_t s : kMbsVtSlots) ok = ok && slot_is(base, s, kMbsName);
     ok = ok && call_to(base, kOtbFindCall, kOtbFind);
-    if (!ok || !g_looks.key || !g_looks.prepare || !g_looks.ready) {
-        std::fprintf(stderr, "custom_colours: per-player / online hooks NOT installed (unexpected bytes); colour 5 shows as before\n");
-        return;
-    }
+    return ok && g_looks.key && g_looks.prepare && g_looks.ready;
+}
+void players_not_installed() {
+    std::fprintf(stderr, "custom_colours: per-player / online hooks NOT installed (unexpected bytes); colour 5 shows as before\n");
+}
+void players_installed() {
+    helmet_off::set_per_player(true);
+    std::fprintf(stderr, "custom_colours: per-player looks installed (online block in the create-player request, machine nonce %08x)\n",
+                 unsigned(g_nonce));
+}
+
+#ifdef __x86_64__
+void install_players(uint8_t* base, uint8_t* page) {
+    if (!players_ok(base)) return players_not_installed();
     uint8_t *K = page + 0x300, *L = page + 0x340, *M = page + 0x3a0, *N = page + 0x400, *P = page + 0x440;
     Emit m{K};
     // K (H1): mov rcx,r14 (hero) ; lea r8,[rbp-0x229a] (request hero +0x116) ; jmp inject(dst, src, n, hero, pad)
@@ -1099,10 +1169,139 @@ void install_players(uint8_t* base, uint8_t* page) {
     for (uint32_t s : kBodyVtSlots) set_slot(base, s, reinterpret_cast<uint64_t>(&body_for_player));
     set_slot(base, kBodyVtFighter, reinterpret_cast<uint64_t>(&body_for_player));
     for (uint32_t s : kMbsVtSlots) set_slot(base, s, reinterpret_cast<uint64_t>(&bank_for_player));
-    helmet_off::set_per_player(true);
-    std::fprintf(stderr, "custom_colours: per-player looks installed (online block in the create-player request, machine nonce %08x)\n",
-                 unsigned(g_nonce));
+    players_installed();
 }
+#else
+// Recompiled build: the same sites as host hooks (hooks/eboot_patches.txt `site` lines) and the same vtable slots pointing at
+// registered host functions. A hook gets the guest registers; the game is called back through its context (gcall).
+struct Guest {  // the context gcall uses while a hook runs
+    rt::Ctx* prev;
+    explicit Guest(rt::Ctx* c) : prev(rt::g_current_ctx) { rt::g_current_ctx = c; }
+    ~Guest() { rt::g_current_ctx = prev; }
+};
+using rt::Ctx;
+rt::u64 site_inject(Ctx* c) {  // H1, call memcpy (target skip): copy, then our block in the request's padding
+    Guest g(c);
+    inject(c->r[rt::RDI], c->r[rt::RSI], c->r[rt::RDX], c->r[rt::R14], c->r[rt::RBP] - 0x229a);
+    c->r[rt::RAX] = c->r[rt::RDI];  // memcpy's result
+    return 1;
+}
+rt::u64 site_learn(Ctx* c) {  // H2, after PlayerSlot_Assign (target -): the moved instructions run as usual
+    Guest g(c);
+    learn(c->r[rt::R14], int32_t(c->r[rt::R13]));
+    return 0;
+}
+rt::u64 site_dedupe(Ctx* c) {  // H3 (target 0x437653 = keep): a colour >= 5 keeps its own colour; else the game's test
+    return c->r[rt::RAX] >= 5 ? 1 : 0;
+}
+rt::u64 site_refresh(Ctx* c) {  // P3, call [rax+0x8b0] (target skip)
+    Guest g(c);
+    c->r[rt::RAX] = refresh_player(c->r[rt::RDI]);
+    return 1;
+}
+rt::u64 site_otb(Ctx* c) {  // P4, call 0x56e520 (target skip)
+    Guest g(c);
+    c->r[rt::RAX] = otb_find(c->r[rt::RDI], reinterpret_cast<const char*>(c->r[rt::RSI]));
+    return 1;
+}
+void host_slot(uint8_t* base, uint32_t slot, const void* fn, rt::Fn thunk) {
+    rt::register_host_function(fn, thunk);
+    set_slot(base, slot, reinterpret_cast<uint64_t>(fn));
+}
+void install_players(uint8_t* base) {
+    if (!players_ok(base)) return players_not_installed();
+    struct Site { uint32_t off; rt::SiteHook fn; };
+    std::vector<Site> sites = {{kReqMemcpyCall, site_inject}, {kAfterAssign, site_learn}, {kDedupe, site_dedupe}, {kOtbFindCall, site_otb}};
+    for (uint32_t a : kRefreshCalls) sites.push_back({a, site_refresh});
+    bool ok = true;
+    for (const Site& x : sites) ok = rt::set_site_hook("eboot", x.off, x.fn) && ok;
+    if (!ok) {
+        for (const Site& x : sites) rt::set_site_hook("eboot", x.off, nullptr);
+        std::fprintf(stderr, "custom_colours: the recompiled eboot has no per-player site hooks (dcp_recompile --patches hooks/eboot_patches.txt); colour 5 shows as before\n");
+        return;
+    }
+    for (uint32_t s : kBodyVtSlots) host_slot(base, s, reinterpret_cast<const void*>(&body_for_player), rt::thunk<&body_for_player>);
+    host_slot(base, kBodyVtFighter, reinterpret_cast<const void*>(&body_for_player), rt::thunk<&body_for_player>);
+    for (uint32_t s : kMbsVtSlots) host_slot(base, s, reinterpret_cast<const void*>(&bank_for_player), rt::thunk<&bank_for_player>);
+    players_installed();
+}
+#endif
+
+#ifndef __x86_64__
+uint32_t class_max(uint64_t menu) {  // relay class_max: the working hero's class (byte [r13+0x1bcf]) -> 5 (6), else 4
+    const int cls = rd<uint8_t>(menu + 0x1bcf);
+    for (const ClassInfo& k : kClasses)
+        if (k.game_class == cls) return g_sprite ? kSpriteColour : kCustomColour;
+    return 4;
+}
+rt::u64 site_body(Ctx* c) {  // A, 0x25370 entry (target ret): our name, or the original body
+    if (t_body_bypass) return t_body_bypass = false, 0;
+    Guest g(c);
+    const char* r = body_name(int32_t(c->r[rt::RDI]), int32_t(c->r[rt::RSI]), rd<uint64_t>(c->r[rt::RSP]), c->r[rt::R14]);
+    if (!r) return 0;
+    c->r[rt::RAX] = reinterpret_cast<uint64_t>(r);
+    return 1;
+}
+rt::u64 site_set_path(Ctx* c) {  // B, call Resource_SetPath (target skip)
+    Guest g(c);
+    on_set_path(c->r[rt::RDI], c->r[rt::RSI]);
+    return 1;
+}
+// D1 (eax = candidate): above the class's maximum -> 0, else cl = al; then 0x3ae7d2 (target).
+void wrap(Ctx* c, uint32_t candidate) {
+    const uint32_t max = class_max(c->r[rt::R13]);
+    c->r[rt::RCX] = int32_t(candidate) > int32_t(max) ? 0 : (candidate & 0xff);
+}
+rt::u64 site_wrap_dec(Ctx* c) {  // D0 (al = old colour): 0 -> the maximum; else dec eax and D1
+    const uint32_t eax = uint32_t(c->r[rt::RAX]);
+    if ((eax & 0xff) == 0) {
+        c->r[rt::RCX] = class_max(c->r[rt::R13]);
+        return 1;
+    }
+    c->r[rt::RAX] = uint32_t(eax - 1);
+    wrap(c, uint32_t(eax - 1));
+    return 1;
+}
+rt::u64 site_wrap_cmp(Ctx* c) {
+    wrap(c, uint32_t(c->r[rt::RAX]));
+    return 1;
+}
+// E, the Color value text's `call SetMsgId` at 0x3a15e8 (target skip; the relay's target 0x3a15ed starts no basic block
+// here): colour 5 / 6 -> our text instead of the message id (the game's refresh right after it is harmless).
+rt::u64 site_value_text(Ctx* c) {
+    const uint64_t hero = rd<uint64_t>(c->r[rt::RBP] - 0x368);
+    const uint8_t col = rd<uint8_t>(hero + kHeroColour);
+    if (col != kCustomColour && !(g_sprite && col == kSpriteColour)) return 0;
+    Guest g(c);
+    custom_text(c->r[rt::RDI], hero);
+    return 1;
+}
+rt::u64 site_row_input(Ctx* c) {  // F, call EditList::RowInput (target skip)
+    Guest g(c);
+    c->r[rt::RAX] = uint32_t(row_input(c->r[rt::RDI], uint32_t(c->r[rt::RSI]), uint32_t(c->r[rt::RDX]), uint32_t(c->r[rt::RCX])));
+    return 1;
+}
+rt::u64 site_list(Ctx* c) {  // G, call [rax+0x178] (target skip)
+    Guest g(c);
+    c->r[rt::RAX] = uint32_t(list_update(c->r[rt::RDI]));
+    return 1;
+}
+rt::u64 site_commit(Ctx* c) {  // H, call Hero_CommitFromMenu (target skip)
+    Guest g(c);
+    commit(c->r[rt::RDI], c->r[rt::RSI]);
+    return 1;
+}
+rt::u64 site_open(Ctx* c) {  // I, call 0x3a0bd0 in CreateScreen::Update's first frame (target skip)
+    Guest g(c);
+    session_open(c->r[rt::RDI], c->r[rt::RSI]);
+    return 1;
+}
+rt::u64 site_states(Ctx* c) {  // J, call CreateScreen::States (target skip)
+    Guest g(c);
+    c->r[rt::RAX] = uint32_t(states(c->r[rt::RDI], c->r[rt::RSI]));
+    return 1;
+}
+#endif
 
 }  // namespace
 
@@ -1165,6 +1364,7 @@ void install(uint8_t* base, PlanSink sink, const Looks& looks) {
         std::fprintf(stderr, "custom_colours: unexpected bytes at a hook site; not installed\n");
         return;
     }
+#ifdef __x86_64__
     uint8_t* page = alloc_near(g_base + 0x1500000, 0x1000);
     if (!page) { std::fprintf(stderr, "custom_colours: no relay memory near the image; not installed\n"); return; }
     uint8_t *A = page, *B = page + 0x80, *D0 = page + 0xa0, *D1 = page + 0x100, *E = page + 0x180, *F = page + 0x200,
@@ -1250,6 +1450,29 @@ void install(uint8_t* base, PlanSink sink, const Looks& looks) {
     std::fprintf(stderr, "custom_colours: installed (colour 5 = Customize for all six classes%s; %d FTX vtable slot(s); choices in %s)\n",
                  g_sprite ? ", colour 6 = Custom Sprite" : "", slots, sidecar().c_str());
     install_players(base, page);
+#else
+    struct Site { uint32_t off; rt::SiteHook fn; };
+    const Site sites[] = {{kBodyName, site_body},       {kSetPathCall, site_set_path},   {kWrapDec, site_wrap_dec},
+                          {kWrapCmp, site_wrap_cmp},    {kValueText + 10, site_value_text},   {kRowInputCall, site_row_input},
+                          {kListUpdateCall, site_list}, {kCommitCall, site_commit},      {kOpenCallOld, site_open},
+                          {kOpenCallNew, site_open},    {kStatesCall, site_states}};
+    bool ok = true;
+    for (const Site& x : sites) ok = rt::set_site_hook("eboot", x.off, x.fn) && ok;
+    if (!ok) {
+        for (const Site& x : sites) rt::set_site_hook("eboot", x.off, nullptr);
+        std::fprintf(stderr, "custom_colours: the recompiled eboot has no site hooks for it (dcp_recompile --patches hooks/eboot_patches.txt); not installed\n");
+        return;
+    }
+    rt::register_host_function(reinterpret_cast<const void*>(&ftx_update), rt::thunk<&ftx_update>);
+    int slots = 0;
+    for (uint32_t vt : kFtxVtables)
+        for (uint32_t off = 0; off < 0x200; off += 8)
+            if (slot_is(base, vt + off, kFtxUpdate)) set_slot(base, vt + off, reinterpret_cast<uint64_t>(&ftx_update)), ++slots;
+    if (!slots) std::fprintf(stderr, "custom_colours: FTX resource vtables not found; Customize textures are not tagged\n");
+    std::fprintf(stderr, "custom_colours: installed (colour 5 = Customize for all six classes%s; %d FTX vtable slot(s); choices in %s)\n",
+                 g_sprite ? ", colour 6 = Custom Sprite" : "", slots, sidecar().c_str());
+    install_players(base);
+#endif
 }
 
 }  // namespace dcp::custom_colours

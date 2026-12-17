@@ -37,12 +37,12 @@
 #include "hle/msg_trace.h"
 #include "hle/own_camera.h"
 #include "hle/helmet_off.h"
+#include "hle/custom_colours.h"
 #ifndef __x86_64__
 #include "dcp_abi.h"
 #include "dcp_dispatch.h"
 #endif
 #ifdef __x86_64__
-#include "hle/custom_colours.h"
 #include "hle/camp_bots.h"
 #include "hle/weapon_transmog.h"
 #include "loader/cpu_compat.h"
@@ -560,7 +560,6 @@ int main(int argc, char** argv) {
         dcp::msg_trace::install(eb->img.base);    // DCP_TRACE_MSG=1: which message ids the game asks for, and from where
         dcp::own_camera::install(eb->img.base);   // separate cameras online; DCP_OWN_CAMERA=0 off when hosting (own_camera.h)
         dcp::helmet_off::install(eb->img.base);   // experimental: DCP_HELMET_OFF=1 Fighter without helmet (helmet_off.h)
-#ifdef __x86_64__  // x86 byte patches (the recompiled build has no guest code to patch)
         {
             dcp::custom_colours::Looks looks;
             looks.key = &dcp::render::element_swap_plan_key;
@@ -570,6 +569,7 @@ int main(int argc, char** argv) {
             looks.sprite_state = &dcp::render::sprite_sheet_state;
             dcp::custom_colours::install(eb->img.base, &dcp::render::element_swap_set_custom, looks);  // experimental: Customize (custom_colours.h)
         }
+#ifdef __x86_64__  // x86 byte patches (the recompiled build has no guest code to patch)
         dcp::weapon_transmog::install(eb->img.base);  // experimental: weapon looks, after Customize (weapon_transmog.h)
         dcp::camp_bots::install(eb->img.base);  // NPC allies cook in the camp; DCP_BOT_COOK=0 off (camp_bots.h)
 #endif

@@ -41,6 +41,28 @@ site 011440  8b87d0000000          ret
 # helmet_off (DCP_HELMET_OFF=1), see src/hle/helmet_off.cpp: the engine's relocation of a loaded MBS file (call 0x57a520)
 site 572c7b  e8a0780000            skip
 
+# custom_colours (Customize, colour 5), see src/hle/custom_colours.cpp. Texture identity and the Edit menu:
+site 025370  31c0                  ret      # PlayerBodyFtxName entry: our body name
+site 57cda4  e827f1ffff            skip     # Resource_SetPath
+site 3ae7bf  b104                  3ae7d2   # colour wrap, decrement
+site 3ae7c7  83f804                3ae7d2   # colour wrap, compare
+site 3a15e8  e8139fccff            skip     # Color value text: SetMsgId (rdi = the text, rbx too)
+site 3aec6f  e8fc2fffff            skip     # EditList::RowInput
+site 3aecb8  ff9078010000          skip     # List::Update
+site 3ad3df  e89c4affff            skip     # Hero_CommitFromMenu
+site 3ad2ad  e81e39ffff            skip     # first frame, existing hero
+site 3ad374  e85738ffff            skip     # first frame, new hero
+site 3ad3c4  e827080000            skip     # CreateScreen::States
+# custom_colours per player / online:
+site 031344  e8578e6000            skip     # memcpy of the hero into the create-player request
+site 4376e8  488d5d80              -        # after PlayerSlot_Assign
+site 437614  80bc0570ffffff00      437653   # colour dedupe: a colour >= 5 keeps its own
+site 42c8fc  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
+site 42c93d  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
+site 42c97e  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
+site 42c9cb  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
+site 58677a  e8a17dfeff            skip     # Otb_FindChunk (sound table of a bank)
+
 # msg_trace (DCP_TRACE_MSG=1), see src/hle/msg_trace.cpp: the entries of the UI text setters (id in esi / edx); they only log
 site 5915d0  55                    -   # SetText(id)
 site 591730  55                    -   # SetText(slot, id)
