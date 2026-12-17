@@ -14,11 +14,16 @@ namespace dcp::net::update {
 
 constexpr const char* kApiUrl = "https://api.github.com/repos/Nezara/OpenCrown-PC/releases?per_page=20";
 constexpr const char* kReleasesPage = "https://github.com/Nezara/OpenCrown-PC/releases";
+// The macOS fork follows its own releases (tags v<upstream>-mac.<n>), never upstream's.
+constexpr const char* kMacApiUrl = "https://api.github.com/repos/Alountk/OpenCrown-MAC/releases?per_page=20";
+constexpr const char* kMacReleasesPage = "https://github.com/Alountk/OpenCrown-MAC/releases";
+enum class Flavor { Linux, Mac };  // which releases to follow (default Linux: upstream's AppImage)
 
 // "v1.0.1" / "1.0" -> numeric parts, missing ones 0 (1.0 == 1.0.0). ok = false for anything else ("beta", "1.x").
+// The fork's "1.2-mac.4" is [1,2,0,4] with mac set: its revision rides in the fourth part (at most three before it).
 struct Version {
     int part[4] = {0, 0, 0, 0};
-    bool ok = false;
+    bool ok = false, mac = false;
 };
 Version parse_version(const std::string& s);
 int compare(const Version& a, const Version& b);  // <0, 0, >0
@@ -40,6 +45,8 @@ bool parse_releases(const std::string& json, std::vector<Release>* out, std::str
 
 // OpenCrown-<ver>-x86_64.AppImage, or the pre-1.0.7 OpenCrown-Linux-<ver>-x86_64.AppImage
 bool is_linux_asset(const std::string& name);
+// OpenCrown-<ver>-macos-arm64.zip: the app, the script and recomplauncher.json (see packaging/make-app-mac.sh)
+bool is_mac_asset(const std::string& name);
 
 // Release notes as display lines.
 struct NoteLine {
@@ -64,13 +71,13 @@ struct Result {
 };
 // Pure: picks the target among rels (drafts / prereleases / unparseable tags ignored).
 Result evaluate(const std::vector<Release>& rels, const std::string& current,
-                bool (*asset_match)(const std::string&) = is_linux_asset);
+                bool (*asset_match)(const std::string&) = is_linux_asset, const char* list_page = kReleasesPage);
 
 // API URL ($DCP_UPDATE_API or kApiUrl) and whether localhost hosts are allowed (only with an override pointing there).
-std::string api_url(bool* allow_local);
+std::string api_url(bool* allow_local, Flavor flavor = Flavor::Linux);
 
 // GET the API, parse, evaluate. Blocking (run on a worker thread).
-Result check(const std::string& current_version, const std::atomic<bool>* cancel = nullptr);
+Result check(const std::string& current_version, const std::atomic<bool>* cancel = nullptr, Flavor flavor = Flavor::Linux);
 
 // Streams asset.url to part_path (created 0600, replaced if present), then checks size == asset.size and SHA-256 ==
 // asset.sha256 by re-reading the file. On any failure the .part is deleted and *err says why. Refuses an asset

@@ -300,8 +300,44 @@ static void test_http_and_install() {
     s.finish();
 }
 
+// macOS fork: tags are <upstream>-mac.<n>, the asset is a zip with the app, the API is the fork's.
+static void test_mac_releases() {
+    using namespace update;
+    Version a = parse_version("v1.2-mac.4"), b = parse_version("1.2-mac.10"), c = parse_version("1.2.1-mac.1"), d = parse_version("1.2");
+    CHECK(a.ok && b.ok && c.ok && d.ok);
+    CHECK(compare(b, a) > 0 && compare(c, b) > 0 && compare(a, d) > 0);
+    CHECK(str(a) == "1.2-mac.4" && str(c) == "1.2.1-mac.1" && str(d) == "1.2.0");
+    for (const char* bad : {"1.2-mac", "1.2-mac.", "1.2-mac.x", "1.2-mac.1.2", "1.2.3.4-mac.1", "1.2-linux.1", "-mac.1", "1.2-mac.1x"})
+        CHECK(!parse_version(bad).ok);
+    CHECK(is_mac_asset("OpenCrown-1.2-mac.4-macos-arm64.zip"));
+    CHECK(!is_mac_asset("OpenCrown-1.2-mac.4.dmg") && !is_mac_asset("OpenCrown-1.0.7-x86_64.AppImage") &&
+          !is_mac_asset("OpenCrown--macos-arm64.zip.sha256"));
+    CHECK(!is_linux_asset("OpenCrown-1.2-mac.4-macos-arm64.zip"));
+    std::string err;
+    std::vector<Release> rels;
+    const char* json = R"([
+      {"tag_name":"v1.2-mac.5","name":"v1.2-mac.5","body":"## New\n- remap","html_url":"https://github.com/Alountk/OpenCrown-MAC/releases/tag/v1.2-mac.5",
+       "draft":false,"prerelease":false,"assets":[
+         {"name":"OpenCrown-1.2-mac.5.dmg","browser_download_url":"https://github.com/d.dmg","size":9,"digest":"sha256:aa"},
+         {"name":"OpenCrown-1.2-mac.5-macos-arm64.zip","browser_download_url":"https://github.com/d.zip","size":77,
+          "digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]},
+      {"tag_name":"v1.2-mac.4","name":"v1.2-mac.4","body":"","html_url":"https://github.com/x/4","draft":false,"prerelease":false,"assets":[]}])";
+    CHECK(parse_releases(json, &rels, &err));
+    Result r = evaluate(rels, "1.2-mac.4", is_mac_asset, kMacReleasesPage);
+    CHECK(r.ok && r.have_target && r.target_tag == "v1.2-mac.5" && r.latest == "1.2-mac.5");
+    CHECK(r.asset.name == "OpenCrown-1.2-mac.5-macos-arm64.zip" && r.asset.size == 77);
+    r = evaluate(rels, "1.2-mac.5", is_mac_asset, kMacReleasesPage);
+    CHECK(r.ok && r.latest.empty() && !r.have_target && r.page == kMacReleasesPage);
+    // The fork's API is never Nezara's, and the Linux default stays Nezara's.
+    CHECK(std::string(kMacApiUrl).find("Alountk/OpenCrown-MAC") != std::string::npos);
+    CHECK(std::string(kMacReleasesPage).find("Alountk/OpenCrown-MAC") != std::string::npos);
+    bool local = false;
+    CHECK(api_url(&local) == kApiUrl && api_url(&local, Flavor::Mac) == kMacApiUrl);
+}
+
 int main() {
     test_versions();
+    test_mac_releases();
     test_markdown();
     test_selection();
     test_urls();
