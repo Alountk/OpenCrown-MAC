@@ -22,6 +22,11 @@ public:
         path_ = path;
         ready_ = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
         message_ = ready_ ? "" : std::string("Controllers are unavailable: ") + SDL_GetError();
+        // Pads that need the user's own mapping (Set up a gamepad...) are only listed once it is loaded.
+        if (ready_) {
+            const size_t cut = path_.find_last_of("/\\");
+            if (cut != std::string::npos) SDL_AddGamepadMappingsFromFile((path_.substr(0, cut) + "/gamepad_mappings.txt").c_str());
+        }
         std::ifstream f(path_);
         std::stringstream ss;
         ss << f.rdbuf();
@@ -46,6 +51,8 @@ public:
             ImGui::TextWrapped("No gamepad is connected. Connect one and it appears here.");
         } else {
             if (selected_ >= int(pads.size())) selected_ = 0, capture_ = -1;
+            // The list is by index: if the pad being captured is gone or moved, drop the capture.
+            if (capture_ >= 0 && pads[size_t(selected_)].id != capture_id_) capture_ = -1;
             ImGui::TextColored(dim, "Pick a gamepad, click a game button, then press the button you want for it. Esc cancels.");
             ImGui::SetNextItemWidth(-1);
             if (ImGui::BeginCombo("##pad", pads[size_t(selected_)].label.c_str())) {
@@ -76,6 +83,7 @@ private:
     std::string path_, message_;
     bool ready_ = false, open_ = false, armed_ = false;
     int selected_ = 0, capture_ = -1;
+    std::string capture_id_;  // pad the running capture belongs to
     padremap::Store store_;
     std::vector<SDL_Gamepad*> opened_;
 
@@ -129,8 +137,10 @@ private:
     }
 
     void save() {
-        if (std::ofstream f(path_); f) f << padremap::to_text(store_);
-        else message_ = "Could not save " + path_;
+        std::ofstream f(path_, std::ios::trunc);
+        if (f) f << padremap::to_text(store_);
+        f.close();
+        message_ = f.fail() ? "Could not save " + path_ : "";
     }
 
     void draw_table(const Pad& pad, float scale) {
@@ -164,7 +174,7 @@ private:
                 std::string text = waiting ? "Press a button..." : phys_label(map[size_t(b)]);
                 if (!waiting && map[size_t(b)] != b) text += "  (changed)";
                 ImGui::PushID(b);
-                if (ImGui::Button((text + "###b").c_str(), ImVec2(-1, 0))) capture_ = waiting ? -1 : b, armed_ = false;
+                if (ImGui::Button((text + "###b").c_str(), ImVec2(-1, 0))) capture_ = waiting ? -1 : b, armed_ = false, capture_id_ = pad.id;
                 ImGui::PopID();
             }
             ImGui::EndTable();
