@@ -155,7 +155,12 @@ int main() {
     }
     // The self-updater follows the upstream Linux releases (an AppImage): it exists only off macOS.
     CHECK(dcp::launcher::updater_supported(false));
-    CHECK(!dcp::launcher::updater_supported(true));
+    CHECK(dcp::launcher::updater_supported(true));
+    CHECK(dcp::launcher::app_bundle_of("/Applications/OpenCrown.app/Contents/MacOS/opencrown-launcher") == "/Applications/OpenCrown.app");
+    CHECK(dcp::launcher::app_bundle_of("/Users/a b/Apps/OpenCrown.app/Contents/MacOS/opencrown-launcher") == "/Users/a b/Apps/OpenCrown.app");
+    CHECK(dcp::launcher::app_bundle_of("/Users/a/build/opencrown-launcher").empty());
+    CHECK(dcp::launcher::app_bundle_of("/x/OpenCrown.app/Contents/MacOS/sub/opencrown-launcher").empty());
+    CHECK(dcp::launcher::app_bundle_of("").empty());
     // The source tree play-mac.sh lives in: inside an app bundle (Contents/MacOS/<exe>, tree in Contents/Resources/linux-port) when it is
     // there, else the one the launcher was built from.
     {

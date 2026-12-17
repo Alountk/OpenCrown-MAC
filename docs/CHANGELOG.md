@@ -4,10 +4,13 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
-## Unreleased
+## 1.2-mac.5
 
+- **Update from the launcher.** The **Update** page now exists on macOS: it checks this fork's releases, shows what is new and **Download and install** replaces the app in place (SHA-256 and code signature checked, nothing changed if it fails), then restarts. The check at start can be switched off there.
 - **Per-gamepad button remap.** **Gamepad buttons...** on the Controls page lists the connected gamepads and lets you choose which physical button each game button uses, separately for every pad (`pad_buttons.ini`). Pads are told apart by serial number when they have one, otherwise by model and connection order. Without the file nothing changes. No recompile is needed.
-- Not checked: Macs other than an M2 Pro; an Xbox One pad over Bluetooth reports no serial.
+- **The controller drawing.** Controls always shows the PlayStation controller; **Gamepad buttons...** shows the one of the pad you edit (Xbox's for an Xbox pad).
+- The recompiled game code is unchanged, so your recompiled dump is reused.
+- Not checked: Macs other than an M2 Pro; an Xbox One pad over Bluetooth reports no serial; installing an update from `/Applications` (tried in a copy elsewhere).
 
 ## 1.2-mac.4
 

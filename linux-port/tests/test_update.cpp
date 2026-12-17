@@ -300,12 +300,88 @@ static void test_http_and_install() {
     s.finish();
 }
 
+// macOS fork: tags are <upstream>-mac.<n>, the asset is a zip with the app, the API is the fork's.
+static void test_mac_releases() {
+    using namespace update;
+    Version a = parse_version("v1.2-mac.4"), b = parse_version("1.2-mac.10"), c = parse_version("1.2.1-mac.1"), d = parse_version("1.2");
+    CHECK(a.ok && b.ok && c.ok && d.ok);
+    CHECK(compare(b, a) > 0 && compare(c, b) > 0 && compare(a, d) > 0);
+    CHECK(str(a) == "1.2-mac.4" && str(c) == "1.2.1-mac.1" && str(d) == "1.2.0");
+    for (const char* bad : {"1.2-mac", "1.2-mac.", "1.2-mac.x", "1.2-mac.1.2", "1.2.3.4-mac.1", "1.2-linux.1", "-mac.1", "1.2-mac.1x"})
+        CHECK(!parse_version(bad).ok);
+    CHECK(is_mac_asset("OpenCrown-1.2-mac.4-macos-arm64.zip"));
+    CHECK(!is_mac_asset("OpenCrown-1.2-mac.4.dmg") && !is_mac_asset("OpenCrown-1.0.7-x86_64.AppImage") &&
+          !is_mac_asset("OpenCrown--macos-arm64.zip.sha256"));
+    CHECK(!is_linux_asset("OpenCrown-1.2-mac.4-macos-arm64.zip"));
+    std::string err;
+    std::vector<Release> rels;
+    const char* json = R"([
+      {"tag_name":"v1.2-mac.5","name":"v1.2-mac.5","body":"## New\n- remap","html_url":"https://github.com/Alountk/OpenCrown-MAC/releases/tag/v1.2-mac.5",
+       "draft":false,"prerelease":false,"assets":[
+         {"name":"OpenCrown-1.2-mac.5.dmg","browser_download_url":"https://github.com/d.dmg","size":9,"digest":"sha256:aa"},
+         {"name":"OpenCrown-1.2-mac.5-macos-arm64.zip","browser_download_url":"https://github.com/d.zip","size":77,
+          "digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]},
+      {"tag_name":"v1.2-mac.4","name":"v1.2-mac.4","body":"","html_url":"https://github.com/x/4","draft":false,"prerelease":false,"assets":[]}])";
+    CHECK(parse_releases(json, &rels, &err));
+    Result r = evaluate(rels, "1.2-mac.4", is_mac_asset, kMacReleasesPage);
+    CHECK(r.ok && r.have_target && r.target_tag == "v1.2-mac.5" && r.latest == "1.2-mac.5");
+    CHECK(r.asset.name == "OpenCrown-1.2-mac.5-macos-arm64.zip" && r.asset.size == 77);
+    r = evaluate(rels, "1.2-mac.5", is_mac_asset, kMacReleasesPage);
+    CHECK(r.ok && r.latest.empty() && !r.have_target && r.page == kMacReleasesPage);
+    // The fork's API is never Nezara's, and the Linux default stays Nezara's.
+    CHECK(std::string(kMacApiUrl).find("Alountk/OpenCrown-MAC") != std::string::npos);
+    CHECK(std::string(kMacReleasesPage).find("Alountk/OpenCrown-MAC") != std::string::npos);
+    bool local = false;
+    CHECK(api_url(&local) == kApiUrl && api_url(&local, Flavor::Mac) == kMacApiUrl);
+}
+
+#ifdef __APPLE__
+// macOS: the downloaded zip is unpacked next to the app and swapped in whole; nothing is left behind, and a bad zip changes nothing.
+static void test_install_bundle() {
+    using namespace update;
+    char tmpl[] = "/tmp/dcp_upd_XXXXXX";
+    const std::string root = mkdtemp(tmpl);
+    auto sh = [&](const std::string& c) { return std::system(c.c_str()) == 0; };
+    auto read = [](const std::string& p) {
+        std::ifstream f(p);
+        std::string x;
+        std::getline(f, x);
+        return x;
+    };
+    // A fake app "version 1" installed in <root>/apps and the zip of "version 2".
+    CHECK(sh("mkdir -p " + root + "/apps/OpenCrown.app/Contents/MacOS " + root + "/new/OpenCrown.app/Contents/MacOS " + root + "/junk"));
+    CHECK(sh("echo one > " + root + "/apps/OpenCrown.app/Contents/MacOS/opencrown-launcher; echo two > " + root +
+             "/new/OpenCrown.app/Contents/MacOS/opencrown-launcher; echo x > " + root + "/new/opencrown-rl.sh; echo y > " + root + "/junk/a.txt"));
+    CHECK(sh("cd " + root + "/new && /usr/bin/ditto -c -k . " + root + "/ok.zip && cd " + root + "/junk && /usr/bin/ditto -c -k . " + root + "/bad.zip"));
+    const std::string app = root + "/apps/OpenCrown.app", launcher = "/Contents/MacOS/opencrown-launcher";
+    std::string err;
+    auto always = [](const std::string&, std::string*) { return true; };
+    auto never = [](const std::string&, std::string* e) { return *e = "bad signature", false; };
+    // A zip without the app, a failed signature check and a non-bundle target: the old app stays as it was.
+    CHECK(!install_app_bundle(root + "/bad.zip", app, always, &err) && err.find("OpenCrown.app") != std::string::npos);
+    CHECK(!install_app_bundle(root + "/ok.zip", app, never, &err) && err.find("bad signature") != std::string::npos);
+    CHECK(!install_app_bundle(root + "/ok.zip", root + "/apps", always, &err));
+    CHECK(!install_app_bundle(root + "/missing.zip", app, always, &err));
+    CHECK(read(app + launcher) == "one");
+    // The good one replaces it, and leaves nothing next to it.
+    CHECK(sh("mkdir -p " + root + "/apps/.OpenCrown-update-1/old && echo z > " + root + "/apps/.OpenCrown-update-1/old/f"));  // left by a cut-short update
+    CHECK(install_app_bundle(root + "/ok.zip", app, always, &err));
+    CHECK(read(app + launcher) == "two");
+    CHECK(sh("test \"$(ls -A " + root + "/apps)\" = OpenCrown.app"));
+    sh("rm -rf " + root);
+}
+#endif
+
 int main() {
     test_versions();
+    test_mac_releases();
     test_markdown();
     test_selection();
     test_urls();
     test_http_and_install();
+#ifdef __APPLE__
+    test_install_bundle();
+#endif
     std::printf(g_fail ? "test_update: %d FAILED\n" : "test_update: all passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

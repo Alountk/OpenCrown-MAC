@@ -7,10 +7,14 @@
 #include <mbedtls/sha256.h>
 
 #include <fcntl.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -23,6 +27,15 @@ Version parse_version(const std::string& s0) {
     std::string s = s0;
     if (!s.empty() && (s[0] == 'v' || s[0] == 'V')) s.erase(0, 1);
     if (s.empty()) return v;
+    // The fork's suffix "-mac.<n>": the revision goes in the fourth part, so the upstream part may have three at most.
+    int rev = -1;
+    if (size_t m = s.find("-mac."); m != std::string::npos) {
+        const std::string digits = s.substr(m + 5);
+        if (digits.empty() || digits.size() > 6 || !std::all_of(digits.begin(), digits.end(), ::isdigit)) return v;
+        rev = std::stoi(digits);
+        s.erase(m);
+        if (s.empty()) return v;
+    }
     int n = 0;
     size_t i = 0;
     while (i < s.size()) {
@@ -38,6 +51,10 @@ Version parse_version(const std::string& s0) {
             ++i;
         }
     }
+    if (rev >= 0) {
+        if (n > 3) return v;
+        v.part[3] = rev, v.mac = true;
+    }
     v.ok = true;
     return v;
 }
@@ -49,6 +66,11 @@ int compare(const Version& a, const Version& b) {
 }
 
 std::string str(const Version& v) {
+    if (v.mac) {  // "1.2-mac.4", "1.2.1-mac.1"
+        std::string s = std::to_string(v.part[0]) + "." + std::to_string(v.part[1]);
+        if (v.part[2]) s += "." + std::to_string(v.part[2]);
+        return s + "-mac." + std::to_string(v.part[3]);
+    }
     std::string s = std::to_string(v.part[0]) + "." + std::to_string(v.part[1]) + "." + std::to_string(v.part[2]);
     if (v.part[3]) s += "." + std::to_string(v.part[3]);
     return s;
@@ -99,6 +121,12 @@ bool is_linux_asset(const std::string& n) {
     // "OpenCrown-<ver>-x86_64.AppImage" since 1.0.7 (the AppImage catalog wants no "Linux" in the name); also the
     // older "OpenCrown-Linux-<ver>-...", which releases keep uploading for players still on 1.0.6 and earlier.
     const std::string pre = "OpenCrown-", suf = "-x86_64.AppImage";
+    return n.size() > pre.size() + suf.size() && n.compare(0, pre.size(), pre) == 0 &&
+           n.compare(n.size() - suf.size(), suf.size(), suf) == 0;
+}
+
+bool is_mac_asset(const std::string& n) {
+    const std::string pre = "OpenCrown-", suf = "-macos-arm64.zip";
     return n.size() > pre.size() + suf.size() && n.compare(0, pre.size(), pre) == 0 &&
            n.compare(n.size() - suf.size(), suf.size(), suf) == 0;
 }
@@ -211,11 +239,11 @@ std::string notes_text(const std::vector<NoteLine>& lines) {
 }
 
 Result evaluate(const std::vector<Release>& rels, const std::string& current,
-                bool (*asset_match)(const std::string&)) {
+                bool (*asset_match)(const std::string&), const char* list_page) {
     Result r;
     r.ok = true;
     r.current = current;
-    r.page = kReleasesPage;
+    r.page = list_page;
     const Version cur = parse_version(current);
     std::vector<const Release*> newer;
     for (const Release& rel : rels)
@@ -247,10 +275,10 @@ Result evaluate(const std::vector<Release>& rels, const std::string& current,
     return r;
 }
 
-std::string api_url(bool* allow_local) {
+std::string api_url(bool* allow_local, Flavor flavor) {
     *allow_local = false;
     const char* e = std::getenv("DCP_UPDATE_API");
-    if (!e || !*e) return kApiUrl;
+    if (!e || !*e) return flavor == Flavor::Mac ? kMacApiUrl : kApiUrl;
     http::Url u;
     if (http::parse_url(e, &u) && (u.host == "127.0.0.1" || u.host == "localhost")) *allow_local = true;
     return e;
@@ -264,13 +292,14 @@ std::vector<std::string> headers(const std::string& ver, const char* accept) {
 
 }  // namespace
 
-Result check(const std::string& current_version, const std::atomic<bool>* cancel) {
+Result check(const std::string& current_version, const std::atomic<bool>* cancel, Flavor flavor) {
+    const bool mac = flavor == Flavor::Mac;
     Result bad;
     bad.current = current_version;
-    bad.page = kReleasesPage;
+    bad.page = mac ? kMacReleasesPage : kReleasesPage;
     bool local = false;
     http::Request rq;
-    rq.url = api_url(&local);
+    rq.url = api_url(&local, flavor);
     rq.headers = headers(current_version, "application/vnd.github+json");
     rq.headers.push_back("X-GitHub-Api-Version: 2022-11-28");
     rq.allowed = [local](const http::Url& u) { return http::update_host_allowed(u, local); };
@@ -283,7 +312,7 @@ Result check(const std::string& current_version, const std::atomic<bool>* cancel
     }
     std::vector<Release> rels;
     if (!parse_releases(body, &rels, &bad.error)) return bad;
-    return evaluate(rels, current_version);
+    return mac ? evaluate(rels, current_version, is_mac_asset, kMacReleasesPage) : evaluate(rels, current_version);
 }
 
 bool sha256_file(const std::string& path, std::string* hex) {
@@ -386,6 +415,99 @@ bool install_over(const std::string& part, const std::string& target, std::strin
         return false;
     }
     return true;
+}
+
+}  // namespace dcp::net::update
+
+#ifdef __APPLE__
+#include <stdio.h>  // renamex_np
+extern char** environ;
+#endif
+
+namespace dcp::net::update {
+
+namespace {
+
+#ifdef __APPLE__
+// Runs a program (no shell) with its output discarded: true when it exits 0.
+bool run_quiet(const std::vector<std::string>& argv_s) {
+    std::vector<char*> argv;
+    for (const std::string& a : argv_s) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    pid_t pid;
+    const int rc = posix_spawn(&pid, argv[0], &fa, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    if (rc != 0) return false;
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0)
+        if (errno != EINTR) return false;
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+#endif
+
+}  // namespace
+
+bool codesign_ok(const std::string& bundle, std::string* err) {
+#ifdef __APPLE__
+    if (run_quiet({"/usr/bin/codesign", "--verify", "--deep", "--strict", bundle})) return true;
+    *err = "the new app's code signature does not verify";
+    return false;
+#else
+    (void)bundle;
+    *err = "macOS only";
+    return false;
+#endif
+}
+
+bool install_app_bundle(const std::string& zip, const std::string& app, const BundleCheck& verify, std::string* err) {
+#ifdef __APPLE__
+    namespace fs = std::filesystem;
+    struct stat st;
+    if (app.size() < 5 || app.compare(app.size() - 4, 4, ".app") != 0 || ::stat(app.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+        *err = app + " is not an app bundle";
+        return false;
+    }
+    if (::stat(zip.c_str(), &st) != 0) {
+        *err = "cannot read " + zip + ": " + std::strerror(errno);
+        return false;
+    }
+    const std::string parent = fs::path(app).parent_path().string();
+    if (::access(parent.c_str(), W_OK) != 0) {
+        *err = parent + " is not writable";
+        return false;
+    }
+    // Staging folders left by an update that was cut short (launcher closed, crash) go first.
+    std::error_code ec;
+    for (const fs::directory_entry& e : fs::directory_iterator(parent, ec))
+        if (e.path().filename().string().rfind(".OpenCrown-update-", 0) == 0) fs::remove_all(e.path(), ec);
+    const std::string stage = parent + "/.OpenCrown-update-" + std::to_string(::getpid());
+    fs::remove_all(stage, ec);
+    auto fail = [&](const std::string& e) {
+        std::error_code ec2;
+        fs::remove_all(stage, ec2);
+        *err = e;
+        return false;
+    };
+    if (!fs::create_directory(stage, ec)) return fail("cannot create " + stage + ": " + ec.message());
+    if (!run_quiet({"/usr/bin/ditto", "-x", "-k", zip, stage})) return fail("cannot unpack the downloaded zip");
+    const std::string fresh = stage + "/OpenCrown.app";
+    if (::stat((fresh + "/Contents/MacOS/opencrown-launcher").c_str(), &st) != 0)
+        return fail("the zip does not hold OpenCrown.app with its launcher");
+    std::string verr;
+    if (!verify(fresh, &verr)) return fail(verr.empty() ? "the new app did not pass the check" : verr);
+    // Swap both directories atomically: `app` is the new one, the old one is left at `fresh` and goes with the staging folder.
+    if (renamex_np(fresh.c_str(), app.c_str(), RENAME_SWAP) != 0) return fail("cannot replace " + app + ": " + std::strerror(errno));
+    fs::remove_all(stage, ec);  // the new app is in place: a leftover old copy is not a failure (the next update removes it)
+    return true;
+#else
+    (void)zip, (void)app, (void)verify;
+    *err = "installing the app is for macOS only";
+    return false;
+#endif
 }
 
 }  // namespace dcp::net::update

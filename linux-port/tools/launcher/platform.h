@@ -101,9 +101,17 @@ inline std::string mac_source_dir(const std::string& exe_dir, const std::string&
     return exists(bundled + "/play-mac.sh") ? bundled : built_from;
 }
 
-// The self-updater (net/update.h) follows the upstream Linux releases and swaps an AppImage: it has nothing to offer on macOS, so there the
-// launcher makes no start-up check, and shows no Update entry.
-inline bool updater_supported(bool mac) { return !mac; }
+// The self-updater (net/update.h): upstream's AppImage releases on Linux, this fork's macos-arm64.zip releases on macOS (the app replaces itself
+// when it runs from a writable .app bundle; otherwise the Update page points to the release page).
+inline bool updater_supported(bool) { return true; }
+
+// "/Applications/OpenCrown.app/Contents/MacOS/opencrown-launcher" -> "/Applications/OpenCrown.app"; "" when the binary is not inside an app bundle.
+inline std::string app_bundle_of(const std::string& exe) {
+    const std::string tail = ".app/Contents/MacOS/";
+    const size_t at = exe.rfind(tail);
+    if (at == std::string::npos || at == 0 || exe.find('/', at + tail.size()) != std::string::npos) return "";
+    return exe.substr(0, at + 4);
+}
 
 // Touch screen, Steam Deck trackpads and "mouse buttons press game buttons" (a Steam Deck setting) are for Linux handhelds, not a Mac.
 inline bool deck_touch_options(bool mac) { return !mac; }
