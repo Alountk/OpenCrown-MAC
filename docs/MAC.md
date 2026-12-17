@@ -82,6 +82,8 @@ For any other controller, or if buttons do the wrong thing, use **Set up a gamep
 
 On an Xbox pad the View button takes the place of the PlayStation touchpad click.
 
+To swap buttons on one pad, use **Gamepad buttons...** on the Controls page: pick a connected gamepad, click a game button and press the physical button it should use. Each pad keeps its own layout, saved in `pad_buttons.ini` in your user folder (delete the file or use **Restore this gamepad's defaults** to undo). A pad is identified by its serial number when SDL reports one (two identical pads stay apart); otherwise by model and order of connection, so identical pads without a serial may swap layouts if you plug them in a different order. Which player each pad controls is still decided by the game. Sticks are not remapped. No recompile is needed.
+
 ## Checking the recompiler
 
 `linux-port/tests/t7_compare.py` runs your dump twice with the same scripted input (a Cross press every 150 vblanks) and compares frames at fixed vblanks: the recompiled arm64 `dcp_run` against the x86-64 build running under Rosetta 2 (build it with `build.sh`; Rosetta only advertises AVX when `ROSETTA_ADVERTISE_AVX=1`, which the script sets). It needs python3 with Pillow and keeps the frames outside the repository. Result so far (M2 Pro, `--noise` shows how much the reference varies by itself):
