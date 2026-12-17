@@ -28,6 +28,7 @@
 #include "loader/hle.h"
 #ifndef __x86_64__
 #include "dcp_dispatch.h"  // recompiled build: the call site is a host hook (hooks/eboot_patches.txt)
+#include "dcp_guest.h"
 #endif
 
 namespace dcp::helmet_off {
@@ -38,21 +39,18 @@ constexpr uint32_t kResHeader = 0x158, kResBuffer = 0xf8;
 
 using Fn1 = DCP_SYSV uint64_t (*)(uint64_t);
 
-
 uint64_t g_base = 0;
 
-#ifndef __x86_64__
-thread_local rt::Ctx* t_ctx = nullptr;  // the hook that is running: its context is the one call_guest needs
-#endif
 // The engine's own relocation of a loaded MBS file (0x57a520).
-// Recompiled build: only inside the load hook (the game's own thread, t_ctx set); false anywhere else.
+// Recompiled build: only from a hook or host function the game called (its guest context is current: our load hook,
+// custom_colours' menu hooks); false anywhere else.
 bool relocate(uint64_t buf) {
 #ifdef __x86_64__
     reinterpret_cast<Fn1>(g_base + kReloc)(buf);
     return true;
 #else
-    if (!t_ctx) return false;
-    rt::call_guest(t_ctx, g_base + kReloc, buf);
+    if (!rt::g_current_ctx) return false;
+    rt::call_guest(g_base + kReloc, buf);
     return true;
 #endif
 }
@@ -160,7 +158,7 @@ uint64_t image_for(const uint8_t* buf) {
         return 0;
     }
     if (!relocate(reinterpret_cast<uint64_t>(b->data()))) {  // the engine's own relocation
-        std::fprintf(stderr, "helmet_off: %.32s: the engine's relocation can only run from the load hook; helmet stays\n", stem(buf));
+        std::fprintf(stderr, "helmet_off: %.32s: the engine's relocation needs the game's context (a hook); helmet stays\n", stem(buf));
         return 0;  // not cached: the next load (inside the hook) can still build it
     }
     b->ok = (b->data()[0x17] & 4) != 0;
@@ -349,9 +347,10 @@ void install(uint8_t* base) {
     // Recompiled build: the call is a site hook (hooks/eboot_patches.txt, target skip): relocate, then the swap.
     struct Hook {
         static rt::u64 site(rt::Ctx* c) {
-            t_ctx = c;
+            rt::Ctx* prev = rt::g_current_ctx;
+            rt::g_current_ctx = c;
             on_relocate(c->r[rt::RDI], c->r[rt::R14]);
-            t_ctx = nullptr;
+            rt::g_current_ctx = prev;
             return 1;
         }
     };
