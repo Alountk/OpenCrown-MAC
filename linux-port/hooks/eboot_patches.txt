@@ -62,6 +62,17 @@ site 42c93d  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
 site 42c97e  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
 site 42c9cb  ff90b0080000          skip     # RefreshAppearance (CUSTOMSET)
 site 58677a  e8a17dfeff            skip     # Otb_FindChunk (sound table of a bank)
+# (weapon_transmog chains onto 031344 and 4376e8 above)
+
+# weapon_transmog (weapon looks + Morgan's row), see src/hle/weapon_transmog.cpp and weapon_transmog_shop.cpp:
+site 39f49d  e84e5dc8ff            skip     # HeroPreview: weapon sprite name
+site 39f4f2  e8395ec8ff            skip     # HeroPreview: shield sprite name
+site 0221e0  55                    ret      # Item_SetIcon entry
+site 0215c0  55                    ret      # Item_LostDescriptor entry (dropped items)
+site 3bb3c7  ff9078010000          skip     # Morgan MainMenu: list->Update()
+site 3bb3d3  83f806                -        # Morgan MainMenu: busy result (-3) clears r15d
+site 3bb469  e862b0faff            skip     # Morgan MainMenu: SetHelpLine
+site 36654f  e8ac4fd0ff            skip     # SetHelpLine: SetMsgId (our pending text)
 
 # msg_trace (DCP_TRACE_MSG=1), see src/hle/msg_trace.cpp: the entries of the UI text setters (id in esi / edx); they only log
 site 5915d0  55                    -   # SetText(id)
