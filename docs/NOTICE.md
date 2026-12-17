@@ -4,7 +4,7 @@ This repository is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-
 
 ## OpenCrown (Nezara)
 
-Everything that came from OpenCrown PC is Nezara's work: the loader, the PS4 system libraries (HLE), the renderer, audio, input, saves, online play, the launcher, the lobby server and the artwork. It is **not** covered by the MIT licence below. Upstream has no open licence: ask the author before reusing it. The changes this fork makes inside those files belong to the same work and follow the same terms.
+Everything that came from OpenCrown PC is Nezara's work: the loader, the PS4 system libraries (HLE), the renderer, audio, input, saves, online play, the launcher, the lobby server and the artwork. It is **not** covered by the MIT licence below. Since 1.4 upstream is open source under the GNU GPL, version 2 or later (`GPL-2.0-or-later`, see the `LICENSE` file at the root). The changes this fork makes inside those files belong to the same work and follow the same licence. Artwork and game assets that are not OpenCrown's own, and third-party code, keep their own terms (see the README's License section).
 
 ## GPL-2.0-or-later (one separate program)
 
