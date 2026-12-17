@@ -10,7 +10,6 @@
 #include <string>
 
 #include <sys/mman.h>
-#include <sys/uio.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -18,8 +17,13 @@
 
 #include "hle/common.h"
 #include "hle/custom_colours.h"
+#include "hle/guest_call.h"
 #include "hle/weapon_transmog_logic.h"
 #include "loader/hle.h"
+#ifndef __x86_64__
+#include "dcp_abi.h"  // recompiled build: vtable slots point at host functions, patched instructions are site hooks
+#include "dcp_dispatch.h"
+#endif
 
 namespace dcp::weapon_transmog {
 namespace {
@@ -47,9 +51,7 @@ constexpr int kItemBoxCount = 500;
 constexpr int kHeroCount = 74;
 constexpr size_t kRecSize = 0x54;
 
-using F1 = DCP_SYSV uint64_t (*)(uint64_t);
-using F2 = DCP_SYSV uint64_t (*)(uint64_t, uint64_t);
-using F3 = DCP_SYSV uint64_t (*)(uint64_t, uint64_t, uint64_t);
+template <class... A> uint64_t gcall(uint64_t f, A... a) { return hle::game_call("weapon_transmog", f, a...); }
 
 uint64_t g_base = 0;
 bool g_log = false;
@@ -65,21 +67,7 @@ template <class T> T rd(uint64_t a) {
 }
 const uint8_t* bytes(uint64_t a) { return reinterpret_cast<const uint8_t*>(a); }
 
-bool readable(uint64_t a, size_t n) {
-    if (a < 0x10000) return false;
-    // every page of [a, a+n) mapped: process_vm_readv on ourselves stops short at the first unreadable page
-    constexpr uint64_t kPage = 4096;
-    uint8_t sink[64];
-    iovec local[64], remote[64];
-    int k = 0;
-    for (uint64_t x = a & ~(kPage - 1); x < a + n && k < 64; x += kPage, ++k) {
-        local[k] = {&sink[k], 1};
-        remote[k] = {reinterpret_cast<void*>(x < a ? a : x), 1};
-    }
-    ssize_t r = process_vm_readv(getpid(), local, unsigned(k), remote, unsigned(k), 0);
-    if (r < 0 && (errno == ENOSYS || errno == EPERM)) return true;  // syscall filtered: assume mapped
-    return r == k;
-}
+bool readable(uint64_t a, size_t n) { return a >= 0x10000 && hle::readable_range(a, n); }
 
 Master master() { return {reinterpret_cast<const uint8_t*>(g_base + kMasterTable), kMasterCount}; }
 int rec_id(uint64_t rec) { return int(rd<uint32_t>(rec + kRecId) & kIdMask); }
@@ -129,7 +117,7 @@ uint64_t save_file() {
     if (!readable(ctx + 0xe8, 8)) return 0;
     const uint64_t sys = rd<uint64_t>(ctx + 0xe8);
     if (!readable(sys + 0x20eb15, 1)) return 0;
-    return reinterpret_cast<F1>(g_base + kSaveFile)(sys);
+    return gcall(g_base + kSaveFile, sys);
 }
 
 uint64_t player_hero() {
@@ -148,7 +136,7 @@ uint64_t player_hero() {
 uint64_t hero_item(uint64_t hero, bool shield) {
     const uint8_t set = rd<uint8_t>(hero + kHeroSet);
     if (set > 8) return 0;
-    return reinterpret_cast<F1>(g_base + (shield ? kSetShield : kSetWeapon))(hero + kHeroSets + uint64_t(set) * kSetSize);
+    return gcall(g_base + (shield ? kSetShield : kSetWeapon), hero + kHeroSets + uint64_t(set) * kSetSize);
 }
 
 // ---- dev override (DCP_TRANSMOG=<look>) ---------------------------------------------------------------------------
@@ -214,7 +202,7 @@ uint64_t player_slot(uint64_t player) {
     if (!readable(player + kPlayerInfo, 8)) return 0;
     const uint64_t info = rd<uint64_t>(player + kPlayerInfo);
     if (!readable(info, 0xa78) || !readable(rd<uint64_t>(info), 0xd8)) return 0;
-    const uint64_t slot = reinterpret_cast<F1>(g_base + kInfoSlot)(info);
+    const uint64_t slot = gcall(g_base + kInfoSlot, info);
     return readable(slot, kHeroSize) ? slot : 0;
 }
 
@@ -244,8 +232,8 @@ void log_sub(uint64_t player, bool shield, int id, int sub, const char* how) {
 const char* gear_name(uint64_t player, bool shield) {
     const uint64_t orig = g_base + (shield ? kShieldFn : kArmsFn);
     const uint64_t info = rd<uint64_t>(player + kPlayerInfo);
-    if (!info) return reinterpret_cast<const char*>(reinterpret_cast<F1>(orig)(player));
-    const uint64_t rec = reinterpret_cast<F1>(g_base + (shield ? kGetShield : kGetWeapon))(info + kInfoEquip);
+    if (!info) return reinterpret_cast<const char*>(gcall(orig, player));
+    const uint64_t rec = gcall(g_base + (shield ? kGetShield : kGetWeapon), info + kInfoEquip);
     if (!rec) return nullptr;  // as the original
     int sub;
     const char* how = "this machine";
@@ -261,7 +249,7 @@ const char* gear_name(uint64_t player, bool shield) {
     }
     const int cls = rd<int8_t>(info + kInfoClass);
     return reinterpret_cast<const char*>(
-        reinterpret_cast<F2>(g_base + (shield ? kShieldName : kArmsName))(uint64_t(int64_t(cls)), uint64_t(sub >= 0 ? sub : rec_id(rec))));
+        gcall(g_base + (shield ? kShieldName : kArmsName), uint64_t(int64_t(cls)), uint64_t(sub >= 0 ? sub : rec_id(rec))));
 }
 DCP_SYSV const char* arms_name(uint64_t player) { return gear_name(player, false); }
 DCP_SYSV const char* shield_name(uint64_t player) { return gear_name(player, true); }
@@ -275,10 +263,35 @@ const char* preview(int32_t cls, uint32_t id, uint64_t rec, bool shield) {
         if (g_log && sub >= 0) std::fprintf(stderr, "weapon_transmog: preview %s item %u drawn as item %d\n", shield ? "shield" : "weapon", id, sub);
     }
     return reinterpret_cast<const char*>(
-        reinterpret_cast<F2>(g_base + (shield ? kShieldName : kArmsName))(uint64_t(int64_t(cls)), sub >= 0 ? uint64_t(sub) : uint64_t(id)));
+        gcall(g_base + (shield ? kShieldName : kArmsName), uint64_t(int64_t(cls)), sub >= 0 ? uint64_t(sub) : uint64_t(id)));
 }
 DCP_SYSV const char* preview_arms(int32_t cls, uint32_t id, uint64_t rec) { return preview(cls, id, rec, false); }
 DCP_SYSV const char* preview_shield(int32_t cls, uint32_t id, uint64_t rec) { return preview(cls, id, rec, true); }
+
+#ifndef __x86_64__
+thread_local bool t_icon_bypass = false, t_lost_bypass = false;  // recompiled build: the next entry runs the original (its site hook)
+#endif
+// The game's Item_SetIcon / Item_LostDescriptor without our detour.
+uint64_t icon_orig(uint64_t item, uint64_t anim, uint64_t notag) {
+#ifdef __x86_64__
+    return gcall(g_icon_orig, item, anim, notag);
+#else
+    t_icon_bypass = true;
+    const uint64_t r = gcall(g_base + kSetIcon, item, anim, notag);
+    t_icon_bypass = false;
+    return r;
+#endif
+}
+uint64_t lost_orig(uint64_t rec) {
+#ifdef __x86_64__
+    return gcall(g_lost_orig, rec);
+#else
+    t_lost_bypass = true;
+    const uint64_t r = gcall(g_base + kLostDesc, rec);
+    t_lost_bypass = false;
+    return r;
+#endif
+}
 
 std::map<int, int> g_icon_seen;  // item id -> substitute (log once)
 
@@ -293,11 +306,11 @@ DCP_SYSV uint64_t set_icon(uint64_t item, uint64_t anim, uint64_t notag) {
             std::fprintf(stderr, "weapon_transmog: icon of item %d drawn as item %d\n", rec_id(item), sub);
         }
     }
-    if (sub < 0) return reinterpret_cast<F3>(g_icon_orig)(item, anim, notag);
+    if (sub < 0) return icon_orig(item, anim, notag);
     alignas(16) uint8_t copy[0x80] = {};
     std::memcpy(copy, bytes(item), kRecSize);
     set_id(copy, sub);
-    return reinterpret_cast<F3>(g_icon_orig)(reinterpret_cast<uint64_t>(copy), anim, notag);
+    return icon_orig(reinterpret_cast<uint64_t>(copy), anim, notag);
 }
 
 // Item_LostDescriptor 0x215c0(record): this machine's records, then the peers' equipped ones.
@@ -308,11 +321,11 @@ DCP_SYSV uint64_t lost_desc(uint64_t rec) {
         sub = local_sub(rec);
         if (sub < 0) sub = remote_sub(rec);
     }
-    if (sub < 0) return reinterpret_cast<F1>(g_lost_orig)(rec);
+    if (sub < 0) return lost_orig(rec);
     alignas(16) uint8_t copy[0x80] = {};
     std::memcpy(copy, bytes(rec), kRecSize);
     set_id(copy, sub);
-    const uint64_t d = reinterpret_cast<F1>(g_lost_orig)(reinterpret_cast<uint64_t>(copy));
+    const uint64_t d = lost_orig(reinterpret_cast<uint64_t>(copy));
     if (g_log) {  // descriptor {mbs, ftx, mcb} name pointers; the FTX is the per-look part
         const uint64_t ftx = readable(d, 16) ? rd<uint64_t>(d + 8) : 0;
         std::fprintf(stderr, "weapon_transmog: dropped item %d drawn as item %d (%s)\n", rec_id(rec), sub,
@@ -373,6 +386,7 @@ DCP_SYSV void learn(uint64_t slot, int32_t idx) {
 
 // ---- install ------------------------------------------------------------------------------------------------------
 
+#ifdef __x86_64__
 void write_code(uint8_t* at, const uint8_t* b, size_t n) {  // patch sites are in the r-x text segment
     uint64_t lo = reinterpret_cast<uint64_t>(at) & ~0xfffull, hi = (reinterpret_cast<uint64_t>(at) + n + 0xfff) & ~0xfffull;
     mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE | PROT_EXEC);
@@ -405,6 +419,7 @@ bool rel32(uint8_t* out, const uint8_t* to, const uint8_t* next) {
     std::memcpy(out, &v, 4);
     return true;
 }
+#endif  // __x86_64__
 uint64_t call_target(uint8_t* base, uint32_t site) {  // `call rel32` at site, else 0
     if (base[site] != 0xe8) return 0;
     int32_t r;
@@ -417,10 +432,13 @@ bool slot_is(uint8_t* base, uint32_t slot, uint32_t fn) {
 void set_slot(uint8_t* base, uint32_t slot, const void* fn) {
     const uint64_t v = reinterpret_cast<uint64_t>(fn);
     // vtables are in the read-only data segment; left rw- (a writable data page never turns read-only under the game)
-    const uint64_t lo = reinterpret_cast<uint64_t>(base + slot) & ~0xfffull;
-    mprotect(reinterpret_cast<void*>(lo), (reinterpret_cast<uint64_t>(base + slot) + 8 + 0xfff - lo) & ~0xfffull, PROT_READ | PROT_WRITE);
+    const uint64_t pg = uint64_t(sysconf(_SC_PAGESIZE)) - 1;  // 16 KiB on Apple Silicon: mprotect wants whole pages
+    const uint64_t lo = reinterpret_cast<uint64_t>(base + slot) & ~pg;
+    if (mprotect(reinterpret_cast<void*>(lo), (reinterpret_cast<uint64_t>(base + slot) + 8 + pg - lo) & ~pg, PROT_READ | PROT_WRITE) != 0)
+        std::fprintf(stderr, "weapon_transmog: cannot make %p writable\n", static_cast<void*>(base + slot));
     std::memcpy(base + slot, &v, 8);
 }
+#ifdef __x86_64__
 // `jmp rel32` (+ nops) at `site` to `to`, `n` bytes.
 bool patch_jmp(uint8_t* base, uint32_t site, const uint8_t* to, size_t n, uint8_t op = 0xe9) {
     uint8_t c[8] = {op, 0, 0, 0, 0, 0x90, 0x90, 0x90};
@@ -428,6 +446,53 @@ bool patch_jmp(uint8_t* base, uint32_t site, const uint8_t* to, size_t n, uint8_
     write_code(base + site, c, n);
     return true;
 }
+#else
+// Recompiled build: the relays as site hooks (hooks/eboot_patches.txt) and the vtable slots as registered host functions.
+using rt::Ctx;
+using Guest = hle::GuestScope;
+rt::SiteHook g_req_hook = nullptr, g_assign_hook = nullptr;  // Customize's hooks on the same two sites (chained), or none
+rt::u64 site_prev_arms(Ctx* c) {  // HeroPreview `call 0x251f0` (target skip); rax = the set's item record
+    Guest g(c);
+    c->r[rt::RAX] = reinterpret_cast<uint64_t>(preview_arms(int32_t(c->r[rt::RDI]), uint32_t(c->r[rt::RSI]), c->r[rt::RAX]));
+    return 1;
+}
+rt::u64 site_prev_shield(Ctx* c) {  // HeroPreview `call 0x25330` (target skip)
+    Guest g(c);
+    c->r[rt::RAX] = reinterpret_cast<uint64_t>(preview_shield(int32_t(c->r[rt::RDI]), uint32_t(c->r[rt::RSI]), c->r[rt::RAX]));
+    return 1;
+}
+rt::u64 site_icon(Ctx* c) {  // Item_SetIcon entry (target ret); icon_orig() runs the original
+    if (t_icon_bypass) return t_icon_bypass = false, 0;
+    Guest g(c);
+    c->r[rt::RAX] = set_icon(c->r[rt::RDI], c->r[rt::RSI], c->r[rt::RDX]);
+    return 1;
+}
+rt::u64 site_lost(Ctx* c) {  // Item_LostDescriptor entry (target ret); lost_orig() runs the original
+    if (t_lost_bypass) return t_lost_bypass = false, 0;
+    Guest g(c);
+    c->r[rt::RAX] = lost_desc(c->r[rt::RDI]);
+    return 1;
+}
+rt::u64 site_request(Ctx* c) {  // the request's hero `call memcpy` (target skip): Customize's hook or the copy, then our bits
+    if (!g_req_hook || !g_req_hook(c)) {
+        std::memcpy(reinterpret_cast<void*>(c->r[rt::RDI]), reinterpret_cast<const void*>(c->r[rt::RSI]), size_t(c->r[rt::RDX]));
+        c->r[rt::RAX] = c->r[rt::RDI];
+    }
+    Guest g(c);
+    inject(c->r[rt::R14], c->r[rt::RBP] - kReqHero + kBlockOff);
+    return 1;
+}
+rt::u64 site_assign(Ctx* c) {  // after PlayerSlot_Assign (target -): Customize's hook, then remember the peer's items
+    const rt::u64 r = g_assign_hook ? g_assign_hook(c) : 0;
+    Guest g(c);
+    learn(c->r[rt::R14], int32_t(c->r[rt::R13]));
+    return r;
+}
+template <auto F> void host_slot(uint8_t* base, uint32_t slot) {
+    rt::register_host_function(reinterpret_cast<const void*>(F), rt::thunk<F>);
+    set_slot(base, slot, reinterpret_cast<const void*>(F));
+}
+#endif  // __x86_64__
 
 }  // namespace
 
@@ -528,6 +593,7 @@ void install(uint8_t* base) {
         g_nonce = custom_colours::machine_nonce() ? custom_colours::machine_nonce() : h | 1;
     }
 
+#ifdef __x86_64__
     uint8_t* page = alloc_near(g_base + 0x1600000, 0x1000);
     if (!page) { std::fprintf(stderr, "weapon_transmog: no relay memory near the image; not installed\n"); return; }
     Emit m{page};
@@ -595,6 +661,44 @@ void install(uint8_t* base) {
         m.b({0x48, 0x8b, 0x44, 0x24, 0x08, 0x48, 0x83, 0xc4, 0x18, 0xc3});
         if (patch_jmp(base, kReqMemcpyCall, R, 5, 0xe8) && patch_jmp(base, kAssignCall, S, 5, 0xe8)) done += " online";
     }
+#else
+    std::string done;
+    // 1. sprite: vtable slots
+    bool ok = slot_is(base, kBodyVtFighter - 0x10, kArmsFnF) && slot_is(base, kBodyVtFighter - 8, kShieldFnF);
+    for (uint32_t s : kBodyVtSlots) ok = ok && slot_is(base, s - 0x10, kArmsFn) && slot_is(base, s - 8, kShieldFn);
+    if (ok) {
+        host_slot<&arms_name>(base, kBodyVtFighter - 0x10);
+        host_slot<&shield_name>(base, kBodyVtFighter - 8);
+        for (uint32_t s : kBodyVtSlots) {
+            host_slot<&arms_name>(base, s - 0x10);
+            host_slot<&shield_name>(base, s - 8);
+        }
+        done += " sprite";
+    }
+    // 2. preview
+    if (call_target(base, kPrevArmsCall) == g_base + kArmsName && call_target(base, kPrevShieldCall) == g_base + kShieldName &&
+        rt::set_site_hook("eboot", kPrevArmsCall, site_prev_arms) && rt::set_site_hook("eboot", kPrevShieldCall, site_prev_shield))
+        done += " preview";
+    // 3/4. the two detoured functions: site hooks at their entries
+    static const uint8_t kIconHead[] = {0x55, 0x48, 0x89, 0xe5, 0x41, 0x57};  // push rbp ; mov rbp,rsp ; push r15
+    static const uint8_t kLostHead[] = {0x55, 0x48, 0x89, 0xe5, 0x53, 0x50};  // push rbp ; mov rbp,rsp ; push rbx ; push rax
+    if (!std::memcmp(base + kSetIcon, kIconHead, 6) && rt::set_site_hook("eboot", kSetIcon, site_icon)) done += " icon";
+    if (!std::memcmp(base + kLostDesc, kLostHead, 6) && rt::set_site_hook("eboot", kLostDesc, site_lost)) done += " dropped";
+    // 5. online: chained onto Customize's hooks on the request's hero memcpy and after the slot assign
+    static const uint8_t kAssignBefore[] = {0x89, 0x04, 0x24};  // mov [rsp],eax (stack arg 7)
+    const bool assign_ok = call_target(base, kAssignCall) == g_base + kAssign && !std::memcmp(base + kAssignCall - 3, kAssignBefore, 3);
+    const bool same_check = occ_check(5, 1234, 0x12345, 0xabcdef) == custom_colours::block_check(5, 1234, 0x12345, 0xabcdef);
+    if (call_target(base, kReqMemcpyCall) && assign_ok && same_check) {
+        g_req_hook = rt::get_site_hook("eboot", kReqMemcpyCall);
+        g_assign_hook = rt::get_site_hook("eboot", kAssignCall + 5);
+        if (rt::set_site_hook("eboot", kReqMemcpyCall, site_request) && rt::set_site_hook("eboot", kAssignCall + 5, site_assign))
+            done += " online";
+        else {  // put Customize's hooks back
+            rt::set_site_hook("eboot", kReqMemcpyCall, g_req_hook);
+            rt::set_site_hook("eboot", kAssignCall + 5, g_assign_hook);
+        }
+    }
+#endif
     install_shop(base);
     std::fprintf(stderr, "weapon_transmog: installed:%s%s; looks in %s%s\n", done.c_str(),
                  done.find("online") == std::string::npos ? " (online NOT: unexpected bytes)" : "", sidecar().c_str(),

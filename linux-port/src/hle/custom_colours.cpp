@@ -35,18 +35,13 @@
 #include <strings.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <mach/mach.h>
-#include <mach/mach_vm.h>
-#else
-#include <sys/uio.h>
-#endif
 
 #include <cerrno>
 #include <chrono>
 
 #include "formats/ftx.h"
 #include "hle/common.h"
+#include "hle/guest_call.h"
 #include "hle/helmet_off.h"
 #include "loader/hle.h"
 #include "platform/compat.h"
@@ -55,7 +50,6 @@
 #ifndef __x86_64__
 #include "dcp_abi.h"       // recompiled build: vtable slots point at host functions (register_host_function + thunk)
 #include "dcp_dispatch.h"  // and the patched instructions are site hooks (hooks/eboot_patches.txt)
-#include "dcp_guest.h"
 #endif
 
 namespace dcp::custom_colours {
@@ -166,21 +160,7 @@ using F1 = DCP_SYSV uint64_t (*)(uint64_t);
 using F2 = DCP_SYSV uint64_t (*)(uint64_t, uint64_t);
 using F4 = DCP_SYSV uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
 
-// A call of a function of the game by address. Recompiled build: through the guest context of the hook or host function
-// that is running (call_guest); 0 outside one (nothing of this module calls the game from another thread).
-template <class T> using U64 = uint64_t;
-template <class... A> uint64_t gcall(uint64_t fn, A... a) {
-#ifdef __x86_64__
-    using F = DCP_SYSV uint64_t (*)(U64<A>...);
-    return reinterpret_cast<F>(fn)(uint64_t(a)...);
-#else
-    if (!rt::g_current_ctx) {
-        std::fprintf(stderr, "custom_colours: game call %llx outside a hook; skipped\n", (unsigned long long)fn);
-        return 0;
-    }
-    return rt::call_guest(fn, uint64_t(a)...);
-#endif
-}
+template <class... A> uint64_t gcall(uint64_t fn, A... a) { return hle::game_call("custom_colours", fn, a...); }
 
 uint64_t g_base = 0;
 PlanSink g_sink = nullptr;
@@ -199,34 +179,7 @@ template <class T> T rd(uint64_t a) {
 }
 template <class T> void wr(uint64_t a, T v) { std::memcpy(reinterpret_cast<void*>(a), &v, sizeof v); }
 
-bool readable(uint64_t a, size_t n) {
-    if (a < 0x10000) return false;
-    // Every page of [a, a+n) mapped and readable: process_vm_readv on ourselves stops with a short count at the first
-    // unreadable page instead of faulting (same probe as render/backend.cpp).
-#ifdef __APPLE__
-    // Every page of [a, a+n) mapped and readable: one byte of each page through the kernel, which fails instead of faulting.
-    constexpr uint64_t kPage = 16384;
-    for (uint64_t x = a & ~(kPage - 1); x < a + n; x += kPage) {
-        uint8_t b;
-        mach_vm_size_t got = 0;
-        if (mach_vm_read_overwrite(mach_task_self(), x < a ? a : x, 1, reinterpret_cast<mach_vm_address_t>(&b), &got) != KERN_SUCCESS || got != 1)
-            return false;
-    }
-    return true;
-#else
-    constexpr uint64_t kPage = 4096;
-    uint8_t sink[64];
-    iovec local[64], remote[64];
-    int k = 0;
-    for (uint64_t x = a & ~(kPage - 1); x < a + n && k < 64; x += kPage, ++k) {
-        local[k] = {&sink[k], 1};
-        remote[k] = {reinterpret_cast<void*>(x < a ? a : x), 1};
-    }
-    ssize_t r = process_vm_readv(getpid(), local, unsigned(k), remote, unsigned(k), 0);
-    if (r < 0 && (errno == ENOSYS || errno == EPERM)) return true;  // syscall filtered (some sandboxes): assume mapped
-    return r == k;
-#endif
-}
+bool readable(uint64_t a, size_t n) { return a >= 0x10000 && hle::readable_range(a, n); }
 
 // ---- persistence ------------------------------------------------------------------------------------------------
 
@@ -1174,11 +1127,7 @@ void install_players(uint8_t* base, uint8_t* page) {
 #else
 // Recompiled build: the same sites as host hooks (hooks/eboot_patches.txt `site` lines) and the same vtable slots pointing at
 // registered host functions. A hook gets the guest registers; the game is called back through its context (gcall).
-struct Guest {  // the context gcall uses while a hook runs
-    rt::Ctx* prev;
-    explicit Guest(rt::Ctx* c) : prev(rt::g_current_ctx) { rt::g_current_ctx = c; }
-    ~Guest() { rt::g_current_ctx = prev; }
-};
+using Guest = hle::GuestScope;
 using rt::Ctx;
 rt::u64 site_inject(Ctx* c) {  // H1, call memcpy (target skip): copy, then our block in the request's padding
     Guest g(c);

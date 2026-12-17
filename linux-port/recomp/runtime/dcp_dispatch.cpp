@@ -81,6 +81,10 @@ bool set_site_hook(const char* module, u64 off, SiteHook fn) {
     *it->second = fn;
     return true;
 }
+SiteHook get_site_hook(const char* module, u64 off) {
+    auto it = site_slots().find({module, off});
+    return it == site_slots().end() ? nullptr : *it->second;
+}
 
 static Fn lookup(const Module& m, u64 target) {
     const u64 off = target - m.base;  // wraps for targets below the image, which the size check then rejects
