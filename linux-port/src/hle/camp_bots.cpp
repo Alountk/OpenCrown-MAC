@@ -32,14 +32,17 @@
 #include <initializer_list>
 
 #include <sys/mman.h>
-#include <sys/uio.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <chrono>
 
+#include "hle/guest_call.h"
 #include "hle/hle.h"
 #include "loader/hle.h"
+#ifndef __x86_64__
+#include "dcp_dispatch.h"  // recompiled build: the hooked call is a site hook (hooks/eboot_patches.txt)
+#endif
 
 namespace dcp::camp_bots {
 namespace {
@@ -117,22 +120,9 @@ template <class T> T rd(uint64_t a) {
     return v;
 }
 template <class T> void wr(uint64_t a, T v) { std::memcpy(reinterpret_cast<void*>(a), &v, sizeof v); }
-bool readable(uint64_t a, size_t n) {
-    if (a < 0x10000 || a > 0x7fffffffffffull) return false;
-    // every page of [a, a+n) mapped: process_vm_readv on ourselves stops short at the first unreadable page
-    constexpr uint64_t kPage = 4096;
-    uint8_t sink[64];
-    iovec local[64], remote[64];
-    int k = 0;
-    for (uint64_t x = a & ~(kPage - 1); x < a + n && k < 64; x += kPage, ++k) {
-        local[k] = {&sink[k], 1};
-        remote[k] = {reinterpret_cast<void*>(x < a ? a : x), 1};
-    }
-    ssize_t r = process_vm_readv(getpid(), local, unsigned(k), remote, unsigned(k), 0);
-    if (r < 0 && (errno == ENOSYS || errno == EPERM)) return true;  // syscall filtered: assume mapped
-    return r == k;
-}
-template <class F> F fn(uint32_t va) { return reinterpret_cast<F>(g_base + va); }
+bool readable(uint64_t a, size_t n) { return a >= 0x10000 && a <= 0x7fffffffffffull && hle::readable_range(a, n); }
+uint64_t fn(uint32_t va) { return g_base + va; }
+template <class... A> uint64_t gcall(uint64_t f, A... a) { return hle::game_call("camp-bot", f, a...); }
 
 struct Vec2 { float x, y; };
 
@@ -166,7 +156,7 @@ View g;
 uint16_t obj_id(uint64_t o) {
     const uint64_t ai = rd<uint64_t>(o + 0x9b8);
     if (!readable(ai, 0x200)) return 0xffff;
-    return uint16_t(fn<DCP_SYSV uint32_t (*)(uint64_t)>(kGetId)(ai));
+    return uint16_t(gcall(fn(kGetId), ai));
 }
 bool seasoning(uint32_t item) { return item >= 0x71 && item <= 0x75; }
 const char* spice_name(uint32_t item) {
@@ -287,37 +277,32 @@ bool held_by_any(const Obj* o) {
 uint64_t iface(uint64_t o) { return o + 0x430; }
 uint64_t vfn(uint64_t i, uint32_t off) { return rd<uint64_t>(rd<uint64_t>(i) + off); }
 bool can_touch(const Obj* o, int p) {
-    using F = DCP_SYSV uint8_t (*)(uint64_t, int32_t);
-    return reinterpret_cast<F>(vfn(iface(o->p), 0x18))(iface(o->p), p) != 0;
+    return uint8_t(gcall(vfn(iface(o->p), 0x18), iface(o->p), p)) != 0;
 }
 void touch(const Obj* o, int p, uint32_t slot, Vec2 at) {
-    using F = DCP_SYSV void (*)(uint64_t, int32_t, const Vec2*);
-    reinterpret_cast<F>(vfn(iface(o->p), slot))(iface(o->p), p, &at);
+    gcall(vfn(iface(o->p), slot), iface(o->p), p, &at);
 }
 void hover(const Obj* o, int p, Vec2 at) { touch(o, p, 0x48, at); }
 void click(const Obj* o, int p, Vec2 at) { touch(o, p, 0x40, at); }
 void held_call(int p, uint32_t slot, const Obj* target) {
     const Obj* h = held_obj(p);
     if (!h) return;
-    using F = DCP_SYSV void (*)(uint64_t, int32_t, uint64_t);
-    reinterpret_cast<F>(vfn(iface(h->p), slot))(iface(h->p), p, target ? target->p + 0x3e8 : 0);
+    gcall(vfn(iface(h->p), slot), iface(h->p), p, target ? target->p + 0x3e8 : 0);
 }
 
 // ---- places, in cursor space (camera 0x28: 1280 x 720, centre 0,0, y down) ----
 Vec2 from_world(Vec2 w) {
     const uint64_t ci = rd<uint64_t>(g.scene + 0xb8);
     if (!readable(ci + 0x500, 4)) return w;
-    using Cam = DCP_SYSV int32_t (*)(uint64_t, int32_t);
-    using Xf = DCP_SYSV void (*)(Vec2*, int32_t, int32_t, const Vec2*);
-    const int32_t dst = fn<Cam>(kCamIndex)(g.scene, 0x28), src = fn<Cam>(kCamIndex)(g.scene, rd<int32_t>(ci + 0x500));
+    const int32_t dst = int32_t(gcall(fn(kCamIndex), g.scene, 0x28)), src = int32_t(gcall(fn(kCamIndex), g.scene, rd<int32_t>(ci + 0x500)));
     Vec2 out{0, 0};
-    fn<Xf>(kCamXform)(&out, dst, src, &w);
+    gcall(fn(kCamXform), &out, dst, src, &w);
     if (!std::isfinite(out.x) || !std::isfinite(out.y)) return w;
     return out;
 }
 Vec2 food_place(const Obj* o) {  // middle of its hit rect
     Vec2 w{rd<float>(o->p + 0x3f0), rd<float>(o->p + 0x3f4)};
-    const uint64_t r = fn<DCP_SYSV uint64_t (*)(uint64_t)>(kFoodLayout)(o->p);
+    const uint64_t r = gcall(fn(kFoodLayout), o->p);
     if (readable(r, 0x3c)) {
         w.x += 0.5f * float(rd<int32_t>(r + 40) + rd<int32_t>(r + 48));
         w.y += 0.5f * float(rd<int32_t>(r + 44) + rd<int32_t>(r + 52));
@@ -421,13 +406,12 @@ void send_move(int s, Bot& b) {  // CMD_CURSOR_MOVE, as 0x39b2c0..0x39b4d7
     if (!readable(cai, 0xb30) || rd<uint64_t>(cai) != g_base + kCursorAIVt) return;
     alignas(16) uint8_t cmd[0x140] = {};
     const uint64_t c = reinterpret_cast<uint64_t>(cmd);
-    fn<DCP_SYSV void (*)(uint64_t, int32_t)>(kCmdInit)(c, 0);
+    gcall(fn(kCmdInit), c, 0);
     wr<uint64_t>(c, g_base + kMoveVt);
     wr<float>(c + 0x11c, b.pos.x), wr<float>(c + 0x120, b.pos.y);
     wr<uint32_t>(c + 0x124, b.grip ? 0x01000001u : 0x01000000u);  // +0x124 grip, +0x127 moved (= visible)
     wr<uint64_t>(c + 0x128, 0), wr<uint32_t>(c + 0x130, 0);
-    using Send = DCP_SYSV uint64_t (*)(uint64_t, uint64_t, int32_t, int32_t);
-    reinterpret_cast<Send>(vfn(cai, 0x160))(cai, c, 1, 1);
+    gcall(vfn(cai, 0x160), cai, c, 1, 1);
     b.sent = b.pos, b.since_send = 0;
 }
 void hand(int s, Bot& b, bool want) {
@@ -442,7 +426,7 @@ void hand(int s, Bot& b, bool want) {
     b.idle_t = want || moving(b) ? 0 : b.idle_t + 1;
     if (b.idle_t > 50) return;  // nothing to do: the cursor fades out by itself
     const uint64_t c = g.cursor[s];
-    fn<DCP_SYSV void (*)(uint64_t)>(kShow)(c);
+    gcall(fn(kShow), c);
     wr<float>(c + 0x38fc, b.pos.x), wr<float>(c + 0x3900, b.pos.y);
     wr<float>(c + 0x3f0, b.pos.x), wr<float>(c + 0x3f4, b.pos.y);  // the engine's own smoothing is capped at 20 px a frame
     ++b.since_send;
@@ -479,9 +463,8 @@ void wake_pan(int s, const Obj* pan) {
     for (int i = 0; i < g.n; ++i)
         if (g.o[i].sub >= 16 && g.o[i].id == pan->link) link = g.o[i].p;
     if (!link) return;
-    const uint8_t own = reinterpret_cast<DCP_SYSV uint8_t (*)(uint64_t)>(vfn(ai, 0x150))(ai);
-    using F = DCP_SYSV void (*)(uint64_t, int32_t, int32_t, int32_t, int32_t, uint64_t);
-    fn<F>(kSendRequest)(ai, 1, own, -1, 0, link);
+    const uint8_t own = uint8_t(gcall(vfn(ai, 0x150), ai));
+    gcall(fn(kSendRequest), ai, 1, own, -1, 0, link);
     say(s, "pan %d pointed at but no bubble: asked out of state 0", pan->sub - 8);
 }
 
@@ -489,8 +472,7 @@ void wake_pan(int s, const Obj* pan) {
 void request(const Obj* o, int state, int player, int op) {
     const uint64_t ai = rd<uint64_t>(o->p + 0x9b8);
     if (!readable(ai, 0x200)) return;
-    using F = DCP_SYSV void (*)(uint64_t, int32_t, int32_t, int32_t, int32_t, uint64_t);
-    fn<F>(kSendRequest)(ai, state, 1, player, op, 0);
+    gcall(fn(kSendRequest), ai, state, 1, player, op, 0);
 }
 
 bool claimed(int pan, int but) {
@@ -641,7 +623,7 @@ bool food_free(const Obj& f, int s) {
 }
 int main_score(uint32_t item, int pan) {
     if (const Taste* t = taste(item)) return (stews(pan) ? t->stew : t->fry) * 100;
-    const uint64_t r = fn<DCP_SYSV uint64_t (*)(uint32_t)>(kFoodRecord)(item);
+    const uint64_t r = gcall(fn(kFoodRecord), item);
     if (!readable(r, 0x54)) return 0;
     float v = float(rd<int32_t>(r + 4));
     for (uint32_t k = 0; k < 5; ++k)
@@ -654,7 +636,7 @@ int stage_frames(const Obj* pan) {  // how long the pan's present stage lasts (f
     uint32_t item = 0;
     for (int i = 0; i < g.n; ++i)
         if (g.o[i].id == pan->link && g.o[i].sub >= 16) item = g.o[i].item;
-    const uint64_t r = item ? fn<DCP_SYSV uint64_t (*)(uint32_t)>(kFoodRecord)(item) : 0;
+    const uint64_t r = item ? gcall(fn(kFoodRecord), item) : 0;
     if (pan->stage < 1 || pan->stage > 3 || !readable(r, 0x3c)) return 300;
     return rd<int32_t>(r + 0x30 + 4 * (pan->stage - 1));
 }
@@ -1137,6 +1119,7 @@ __attribute__((noinline)) void tick(uint64_t act) noexcept {
     if (g_on) run();
     if (g_frame) g_frame(act);
 }
+#ifdef __x86_64__
 DCP_SYSV void tick_sysv(uint64_t act) { tick(act); }
 
 void write_code(uint8_t* at, const uint8_t* b, size_t n) {  // patch sites are in the r-x text segment
@@ -1170,6 +1153,13 @@ bool rel32(uint8_t* out, const uint8_t* to, const uint8_t* next) {
     std::memcpy(out, &v, 4);
     return true;
 }
+#else
+rt::u64 site_tick(rt::Ctx* c) {  // Act::Mode2_Play `call 0x58dbc0` (target -): tick(rdi = Act), then the call as usual
+    hle::GuestScope g(c);
+    tick(c->r[rt::RDI]);
+    return 0;
+}
+#endif  // __x86_64__
 
 }  // namespace
 
@@ -1204,6 +1194,7 @@ void install(uint8_t* base, void (*frame)(uint64_t)) {
                      base[kSite], base[kSite + 1], base[kSite + 2], base[kSite + 3], base[kSite + 4]);
         return;
     }
+#ifdef __x86_64__
     uint8_t* page = alloc_near(g_base + 0x1700000, 0x1000);
     if (!page) { std::fprintf(stderr, "[camp-bot] no relay memory near the image; not installed\n"); return; }
     // relay: save the call's argument registers (+ align: entry rsp = 8 mod 16, 6 pushes + 8 -> 0 mod 16),
@@ -1219,6 +1210,12 @@ void install(uint8_t* base, void (*frame)(uint64_t)) {
         return;
     }
     write_code(base + kSite, call, sizeof call);
+#else
+    if (!rt::set_site_hook("eboot", kSite, site_tick)) {
+        std::fprintf(stderr, "[camp-bot] the recompiled eboot has no site hook for it (dcp_recompile --patches hooks/eboot_patches.txt); not installed\n");
+        return;
+    }
+#endif
     if (g_on) std::fprintf(stderr, "[camp-bot] on: NPC allies cook in the camp (host / offline), pace %d%%\n", g_pct);
     else std::fprintf(stderr, "[camp-bot] off\n");
 }

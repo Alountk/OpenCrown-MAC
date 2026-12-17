@@ -160,12 +160,7 @@ add_library(dcp_hle STATIC src/hle/kernel/pure.cpp src/hle/kernel/memory.cpp src
   src/hle/kernel/file.cpp src/hle/kernel/misc.cpp src/hle/services.cpp src/hle/savedata.cpp src/hle/dialogs.cpp
   src/hle/pad.cpp src/hle/audio.cpp src/hle/video.cpp src/hle/gnm.cpp src/hle/font.cpp src/hle/net.cpp src/hle/np.cpp
   src/hle/matching2.cpp src/hle/net_test.cpp src/hle/skip_offers.cpp src/hle/confirm_button.cpp src/hle/own_camera.cpp src/hle/msg_trace.cpp src/hle/helmet_off.cpp src/hle/custom_colours.cpp
-  src/hle/weapon_transmog.cpp src/hle/weapon_transmog_shop.cpp src/render/capture.cpp)
-# Byte patches of the PS4's x86-64 code through process memory (Linux x86-64 only: the recompiled arm64 build has no such code to patch).
-if(NOT DCP_RECOMPILED)
-  target_sources(dcp_hle PRIVATE
-    src/hle/camp_bots.cpp)  # NPC allies cook in the camp
-endif()
+  src/hle/weapon_transmog.cpp src/hle/weapon_transmog_shop.cpp src/hle/camp_bots.cpp src/render/capture.cpp)
 target_sources(dcp_hle PRIVATE src/hle/matching2_saulob.cpp)  # Matching2 on the shared lobby
 target_include_directories(dcp_hle PUBLIC src)
 target_compile_options(dcp_hle PRIVATE -fno-exceptions)
@@ -329,11 +324,9 @@ if(APPLE AND DCP_PYTHON3)
 endif()
 add_executable(test_lobby_server tests/test_lobby_server.cpp)  # launcher Server choice: ini migration, URL + dialect
 add_test(NAME lobby_server COMMAND test_lobby_server)
-if(NOT DCP_RECOMPILED)  # weapon transmog is x86-only
-  add_executable(test_transmog tests/test_transmog.cpp)  # weapon transmog keys, side file lines, online block
-  target_include_directories(test_transmog PRIVATE src)
-  add_test(NAME transmog COMMAND test_transmog)
-endif()
+add_executable(test_transmog tests/test_transmog.cpp)  # weapon transmog keys, side file lines, online block
+target_include_directories(test_transmog PRIVATE src)
+add_test(NAME transmog COMMAND test_transmog)
 add_executable(test_shop_rows tests/test_shop_rows.cpp)  # 6-row Morgan's shop frame (formats/mbs_shop_rows.h)
 target_link_libraries(test_shop_rows PRIVATE dcp_formats)
 add_test(NAME shop_rows COMMAND test_shop_rows)

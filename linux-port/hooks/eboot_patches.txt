@@ -74,6 +74,9 @@ site 3bb3d3  83f806                -        # Morgan MainMenu: busy result (-3) 
 site 3bb469  e862b0faff            skip     # Morgan MainMenu: SetHelpLine
 site 36654f  e8ac4fd0ff            skip     # SetHelpLine: SetMsgId (our pending text)
 
+# camp_bots (NPC allies cook in the camp), see src/hle/camp_bots.cpp:
+site 428f17  e8a44c1600            -        # Act::Mode2_Play: call 0x58dbc0 (tick first)
+
 # msg_trace (DCP_TRACE_MSG=1), see src/hle/msg_trace.cpp: the entries of the UI text setters (id in esi / edx); they only log
 site 5915d0  55                    -   # SetText(id)
 site 591730  55                    -   # SetText(slot, id)
