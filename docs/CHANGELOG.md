@@ -4,6 +4,13 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## 1.4-mac.1
+
+- **Based on OpenCrown 1.4.** Upstream published its source under GPL-2.0-or-later; this fork now carries its `LICENSE`.
+- Not on the Mac yet, because they patch x86 code that the recompiled build does not have: helmet off, custom colours, camp allies that cook, weapon transmog. The launcher hides their options. The Custom Sprite editor is not built for macOS either.
+- Not ported yet: upstream 1.2.1's camera fixes for the Gargoyle and Ancient Dragon fights online. Separate cameras otherwise work as before.
+- Checked by hand on the merged build: title, a level, gamepad and a clean exit. Not checked: online play on this version, Macs other than an M2 Pro.
+
 ## 1.2-mac.5
 
 - **Update from the launcher.** The **Update** page now exists on macOS: it checks this fork's releases, shows what is new and **Download and install** replaces the app in place (SHA-256 and code signature checked, nothing changed if it fails), then restarts. The check at start can be switched off there.
