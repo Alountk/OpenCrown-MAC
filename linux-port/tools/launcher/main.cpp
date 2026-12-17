@@ -1017,6 +1017,13 @@ bool relaunch(const std::string& appimage, std::string* err) {
     int rc = posix_spawn(&pid, program, &fa, &attr, const_cast<char**>(argv), environ);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
+#ifdef __APPLE__
+    if (rc == 0) {  // `open` exits at once; a non-zero status means the new app was not started
+        int st = 0;
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+        if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) rc = ECHILD;
+    }
+#endif
     if (rc != 0) *err = "the update is installed, but starting it failed (" + std::string(std::strerror(rc)) +
                         "): start the launcher again by hand";
     return rc == 0;

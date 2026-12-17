@@ -480,8 +480,11 @@ bool install_app_bundle(const std::string& zip, const std::string& app, const Bu
         *err = parent + " is not writable";
         return false;
     }
-    const std::string stage = parent + "/.OpenCrown-update-" + std::to_string(::getpid());
+    // Staging folders left by an update that was cut short (launcher closed, crash) go first.
     std::error_code ec;
+    for (const fs::directory_entry& e : fs::directory_iterator(parent, ec))
+        if (e.path().filename().string().rfind(".OpenCrown-update-", 0) == 0) fs::remove_all(e.path(), ec);
+    const std::string stage = parent + "/.OpenCrown-update-" + std::to_string(::getpid());
     fs::remove_all(stage, ec);
     auto fail = [&](const std::string& e) {
         std::error_code ec2;
@@ -498,7 +501,7 @@ bool install_app_bundle(const std::string& zip, const std::string& app, const Bu
     if (!verify(fresh, &verr)) return fail(verr.empty() ? "the new app did not pass the check" : verr);
     // Swap both directories atomically: `app` is the new one, the old one is left at `fresh` and goes with the staging folder.
     if (renamex_np(fresh.c_str(), app.c_str(), RENAME_SWAP) != 0) return fail("cannot replace " + app + ": " + std::strerror(errno));
-    fs::remove_all(stage, ec);
+    fs::remove_all(stage, ec);  // the new app is in place: a leftover old copy is not a failure (the next update removes it)
     return true;
 #else
     (void)zip, (void)app, (void)verify;

@@ -364,6 +364,7 @@ static void test_install_bundle() {
     CHECK(!install_app_bundle(root + "/missing.zip", app, always, &err));
     CHECK(read(app + launcher) == "one");
     // The good one replaces it, and leaves nothing next to it.
+    CHECK(sh("mkdir -p " + root + "/apps/.OpenCrown-update-1/old && echo z > " + root + "/apps/.OpenCrown-update-1/old/f"));  // left by a cut-short update
     CHECK(install_app_bundle(root + "/ok.zip", app, always, &err));
     CHECK(read(app + launcher) == "two");
     CHECK(sh("test \"$(ls -A " + root + "/apps)\" = OpenCrown.app"));
