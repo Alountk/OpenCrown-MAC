@@ -1159,6 +1159,24 @@ rt::u64 site_tick(rt::Ctx* c) {  // Act::Mode2_Play `call 0x58dbc0` (target -): 
     tick(c->r[rt::RDI]);
     return 0;
 }
+
+// DCP_DEV_CAMP (test aid, see camp_bots.h): Act::Mode5_RoundEnd state 2, "other rounds" branch 0x430bc5 (`xor eax,eax`;
+// ecx = current round, rbx = Act) would write next = round + 1. For a dungeon round it writes a camp instead, exactly as
+// the round 0 / 3 / 6 branches do (0x4302ae: Act+0x114 and Act+0x94e4), and goes on at their common tail 0x4306bc. The
+// round-end state 10 then loads the camp without the world map; the party (allies included) is the one of the stage.
+int g_dev_camp = -1;  // -1 off, 0 by round, 0xb..0xd forced
+
+rt::u64 site_dev_camp(rt::Ctx* c) {
+    const uint32_t round = uint32_t(c->r[rt::RCX]);
+    if (round > 8 || round % 3 == 0) return 0;  // not a dungeon round (0 / 3 / 6 have their own camp already)
+    const uint32_t camp = g_dev_camp ? uint32_t(g_dev_camp) : 0xb + round / 3;
+    const uint64_t act = c->r[rt::RBX];
+    std::memcpy(reinterpret_cast<void*>(act + 0x114), &camp, 4);
+    std::memcpy(reinterpret_cast<void*>(act + 0x94e4), &camp, 4);
+    c->r[rt::RAX] = camp;
+    std::fprintf(stderr, "[camp-bot] dev camp: round %u ends in Camp_%c\n", round, char('A' + camp - 0xb));
+    return 1;
+}
 #endif  // __x86_64__
 
 }  // namespace
@@ -1166,6 +1184,20 @@ rt::u64 site_tick(rt::Ctx* c) {  // Act::Mode2_Play `call 0x58dbc0` (target -): 
 void install(uint8_t* base, void (*frame)(uint64_t)) {
     g_base = reinterpret_cast<uint64_t>(base);
     g_frame = frame;
+    if (const char* d = std::getenv("DCP_DEV_CAMP"); d && *d && *d != '0') {
+#ifdef __x86_64__
+        std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: arm64 build only\n");
+#else
+        constexpr uint8_t kDevBytes[2] = {0x31, 0xc0};  // 0x430bc5 xor eax,eax
+        const char k = char(*d & ~0x20);
+        g_dev_camp = k >= 'A' && k <= 'C' ? 0xb + (k - 'A') : 0;
+        if (std::memcmp(base + 0x430bc5, kDevBytes, sizeof kDevBytes) || !rt::set_site_hook("eboot", 0x430bc5, site_dev_camp))
+            std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: no site hook at eboot+0x430bc5; not installed\n");
+        else
+            std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: every dungeon stage ends in %s\n",
+                         g_dev_camp ? (k == 'A' ? "Camp_A" : k == 'B' ? "Camp_B" : "Camp_C") : "the camp of its area");
+#endif
+    }
     const char* e = std::getenv("DCP_BOT_COOK");
     g_on = !(e && *e == '0');
     const char* lg = std::getenv("DCP_BOT_LOG");
