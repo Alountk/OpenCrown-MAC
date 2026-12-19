@@ -2548,7 +2548,9 @@ int main(int argc, char** argv) {
                 ImGui::BeginDisabled(!dump_ok(checks));
                 if (ImGui::Button("Custom Sprite...")) {
                     const std::string ed = exe_dir() + "/custom-sprite";
-                    if (access(ed.c_str(), X_OK) == 0) spawn_detached({ed, "--dump", set.dump});
+                    // A .pkg is unpacked into the install folder (play-mac.sh): the editor reads the game files from there.
+                    const std::string dump = is_pkg(set.dump) ? install_dir(set) : set.dump;
+                    if (access(ed.c_str(), X_OK) == 0) spawn_detached({ed, "--dump", dump});
                     else std::fprintf(stderr, "launcher: %s not found\n", ed.c_str());
                 }
                 ImGui::EndDisabled();
