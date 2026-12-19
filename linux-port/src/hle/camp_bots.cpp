@@ -1166,9 +1166,18 @@ rt::u64 site_tick(rt::Ctx* c) {  // Act::Mode2_Play `call 0x58dbc0` (target -): 
 // round-end state 10 then loads the camp without the world map; the party (allies included) is the one of the stage.
 int g_dev_camp = -1;  // -1 off, 0 by round, 0xb..0xd forced
 
+// Host or offline (the same test look() makes): only the host decides the next round, so a guest never rewrites it.
+bool dev_is_host() {
+    const uint64_t sc = rd<uint64_t>(g_base + kGameSys);
+    if (!readable(sc, 0x100)) return false;
+    const uint64_t ps = rd<uint64_t>(sc + 0x78);
+    return readable(ps + 0x168f0, 2) && rd<uint8_t>(ps + 0x168f0) == rd<uint8_t>(ps + 0x168f1);
+}
+
 rt::u64 site_dev_camp(rt::Ctx* c) {
     const uint32_t round = uint32_t(c->r[rt::RCX]);
     if (round > 8 || round % 3 == 0) return 0;  // not a dungeon round (0 / 3 / 6 have their own camp already)
+    if (!dev_is_host()) return 0;
     const uint32_t camp = g_dev_camp ? uint32_t(g_dev_camp) : 0xb + round / 3;
     const uint64_t act = c->r[rt::RBX];
     std::memcpy(reinterpret_cast<void*>(act + 0x114), &camp, 4);
@@ -1186,7 +1195,7 @@ rt::u64 site_dev_depart(rt::Ctx* c) {
     uint32_t cur, next;
     std::memcpy(&cur, reinterpret_cast<const void*>(act + 0x108), 4);
     std::memcpy(&next, reinterpret_cast<const void*>(act + 0x114), 4);
-    if (cur != 9 || next > 8) return 0;
+    if (cur != 9 || next > 8 || !dev_is_host()) return 0;
     const uint32_t camp = g_dev_camp ? uint32_t(g_dev_camp) : 0xb + next / 3;
     std::memcpy(reinterpret_cast<void*>(act + 0x114), &camp, 4);
     std::memcpy(reinterpret_cast<void*>(act + 0x94e4), &camp, 4);
