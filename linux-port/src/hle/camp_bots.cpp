@@ -1177,6 +1177,23 @@ rt::u64 site_dev_camp(rt::Ctx* c) {
     std::fprintf(stderr, "[camp-bot] dev camp: round %u ends in Camp_%c\n", round, char('A' + camp - 0xb));
     return 1;
 }
+
+// DCP_DEV_CAMP at departure: Act::Mode5_RoundEnd state 0xd 0x430d54 (`shr rdi,32`; rdi = qword Act+0x110, its high half
+// the next round Act+0x114, rbx = Act) is where the chosen round is loaded. Leaving the town (Act+0x108 == 9) for a dungeon
+// round, it loads that area's camp instead; the camp's end then goes on to round 1 / 4 / 7 (camp_entry.md).
+rt::u64 site_dev_depart(rt::Ctx* c) {
+    const uint64_t act = c->r[rt::RBX];
+    uint32_t cur, next;
+    std::memcpy(&cur, reinterpret_cast<const void*>(act + 0x108), 4);
+    std::memcpy(&next, reinterpret_cast<const void*>(act + 0x114), 4);
+    if (cur != 9 || next > 8) return 0;
+    const uint32_t camp = g_dev_camp ? uint32_t(g_dev_camp) : 0xb + next / 3;
+    std::memcpy(reinterpret_cast<void*>(act + 0x114), &camp, 4);
+    std::memcpy(reinterpret_cast<void*>(act + 0x94e4), &camp, 4);
+    c->r[rt::RDI] = (uint64_t(camp) << 32) | uint32_t(c->r[rt::RDI]);
+    std::fprintf(stderr, "[camp-bot] dev camp: departure to round %u goes to Camp_%c\n", next, char('A' + camp - 0xb));
+    return 0;
+}
 #endif  // __x86_64__
 
 }  // namespace
@@ -1188,13 +1205,18 @@ void install(uint8_t* base, void (*frame)(uint64_t)) {
 #ifdef __x86_64__
         std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: arm64 build only\n");
 #else
-        constexpr uint8_t kDevBytes[2] = {0x31, 0xc0};  // 0x430bc5 xor eax,eax
+        const bool at_end = std::strcmp(d, "end") == 0;
         const char k = char(*d & ~0x20);
-        g_dev_camp = k >= 'A' && k <= 'C' ? 0xb + (k - 'A') : 0;
-        if (std::memcmp(base + 0x430bc5, kDevBytes, sizeof kDevBytes) || !rt::set_site_hook("eboot", 0x430bc5, site_dev_camp))
-            std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: no site hook at eboot+0x430bc5; not installed\n");
+        g_dev_camp = !at_end && k >= 'A' && k <= 'C' ? 0xb + (k - 'A') : 0;
+        constexpr uint8_t kEndBytes[2] = {0x31, 0xc0};              // 0x430bc5 xor eax,eax
+        constexpr uint8_t kDepartBytes[4] = {0x48, 0xc1, 0xef, 0x20};  // 0x430d54 shr rdi,32
+        const uint32_t at = at_end ? 0x430bc5 : 0x430d54;
+        const bool bytes_ok = at_end ? !std::memcmp(base + at, kEndBytes, sizeof kEndBytes)
+                                     : !std::memcmp(base + at, kDepartBytes, sizeof kDepartBytes);
+        if (!bytes_ok || !rt::set_site_hook("eboot", at, at_end ? site_dev_camp : site_dev_depart))
+            std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: no site hook at eboot+0x%x; not installed\n", at);
         else
-            std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: every dungeon stage ends in %s\n",
+            std::fprintf(stderr, "[camp-bot] DCP_DEV_CAMP: %s %s\n", at_end ? "every dungeon stage ends in" : "leaving the town goes to",
                          g_dev_camp ? (k == 'A' ? "Camp_A" : k == 'B' ? "Camp_B" : "Camp_C") : "the camp of its area");
 #endif
     }

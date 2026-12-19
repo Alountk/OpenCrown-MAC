@@ -76,7 +76,8 @@ site 36654f  e8ac4fd0ff            skip     # SetHelpLine: SetMsgId (our pending
 
 # camp_bots (NPC allies cook in the camp), see src/hle/camp_bots.cpp:
 site 428f17  e8a44c1600            -        # Act::Mode2_Play: call 0x58dbc0 (tick first)
-site 430bc5  31c0                  4306bc   # Act::Mode5_RoundEnd next = round + 1 (DCP_DEV_CAMP: a camp instead)
+site 430bc5  31c0                  4306bc   # Act::Mode5_RoundEnd next = round + 1 (DCP_DEV_CAMP=end: a camp instead)
+site 430d54  48c1ef20              -        # Act::Mode5_RoundEnd state 0xd loads round Act+0x114 (DCP_DEV_CAMP: camp at departure)
 
 # msg_trace (DCP_TRACE_MSG=1), see src/hle/msg_trace.cpp: the entries of the UI text setters (id in esi / edx); they only log
 site 5915d0  55                    -   # SetText(id)
