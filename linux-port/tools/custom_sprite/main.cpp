@@ -32,12 +32,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+extern char** environ;  // unistd.h declares it on Linux (_GNU_SOURCE) only
+
 #include "common/input_defaults.h"
 #include "custom_sprite/body_parts.h"
 #include "custom_sprite/exports.h"
 #include "custom_sprite/pose.h"
 #include "custom_sprite/psd.h"
 #include "custom_sprite/sheet.h"
+#include "formats/bc7.h"
 #include "dcp_viewer/anim.h"
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "imgui.h"
@@ -143,7 +146,13 @@ void free_texture(GLuint& t) {
 }
 
 // Uploads a linear BC7 page and reads it back as RGBA8 (our CPU decoder lacks some BC7 modes). Returns the texture.
+// macOS: Apple's OpenGL has no BC7, so formats/bc7 (every mode) decodes it on the CPU instead.
 GLuint decode_bc7(const dcp::sprite::PageData& p, std::vector<uint8_t>& rgba) {
+#ifdef __APPLE__
+    rgba.assign(size_t(p.w) * p.h * 4, 0);
+    dcp::formats::bc7_decode(p.bc7.data(), p.w, p.h, rgba.data());
+    return make_texture(p.w, p.h, rgba.data(), false);
+#else
     GLuint t;
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
@@ -157,6 +166,7 @@ GLuint decode_bc7(const dcp::sprite::PageData& p, std::vector<uint8_t>& rgba) {
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     return t;
+#endif
 }
 
 // Decodes every page into cd.original (and the weapon / shield atlases into cd.ref_img); returns the BC7 textures (per
@@ -258,19 +268,29 @@ Stamp stamp_of(const std::string& path) {
         if (stat(f.c_str(), &st) != 0) { s.v.insert(s.v.end(), {0, 0, 0}); continue; }
         s.v.push_back(1);
         s.v.push_back(int64_t(st.st_size));
-        s.v.push_back(int64_t(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec);
+#ifdef __APPLE__
+        const timespec& mt = st.st_mtimespec;
+#else
+        const timespec& mt = st.st_mtim;
+#endif
+        s.v.push_back(int64_t(mt.tv_sec) * 1000000000 + mt.tv_nsec);
     }
     return s;
 }
 
-// xdg-open children (detached, no shell); reaped by reap_openers so they leave no zombies.
+// xdg-open children (macOS: open; detached, no shell); reaped by reap_openers so they leave no zombies.
+#ifdef __APPLE__
+constexpr const char* kOpener = "open";
+#else
+constexpr const char* kOpener = "xdg-open";
+#endif
 std::vector<pid_t> g_openers;
 void reap_openers() {
     std::erase_if(g_openers, [](pid_t pid) { return waitpid(pid, nullptr, WNOHANG) != 0; });
 }
 void xdg_open(const std::string& p) {
     reap_openers();
-    const char* argv[] = {"xdg-open", p.c_str(), nullptr};
+    const char* argv[] = {kOpener, p.c_str(), nullptr};
     std::vector<char*> env;  // without LD_PRELOAD (Steam's overlay), like the launcher
     for (char** e = environ; *e; ++e)
         if (std::strncmp(*e, "LD_PRELOAD=", 11) != 0) env.push_back(*e);
@@ -278,10 +298,19 @@ void xdg_open(const std::string& p) {
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawnattr_t at;
+    posix_spawnattr_init(&at);
+#ifdef __APPLE__  // no addclosefrom_np: every fd not named in fa is closed in the child
+    posix_spawn_file_actions_addinherit_np(&fa, 1);
+    posix_spawn_file_actions_addinherit_np(&fa, 2);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
+#else
     posix_spawn_file_actions_addclosefrom_np(&fa, 3);
+#endif
     pid_t pid;
-    if (posix_spawnp(&pid, "xdg-open", &fa, nullptr, const_cast<char**>(argv), env.data()) == 0) g_openers.push_back(pid);
-    else std::fprintf(stderr, "custom-sprite: xdg-open not found; open %s by hand\n", p.c_str());
+    if (posix_spawnp(&pid, kOpener, &fa, &at, const_cast<char**>(argv), env.data()) == 0) g_openers.push_back(pid);
+    else std::fprintf(stderr, "custom-sprite: %s not found; open %s by hand\n", kOpener, p.c_str());
+    posix_spawnattr_destroy(&at);
     posix_spawn_file_actions_destroy(&fa);
 }
 
