@@ -23,7 +23,7 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
   - custom colours and a Custom Sprite in game
   - transmog in Morgan's shop
   - allies cooking in the camp
-  - the Custom Sprite editor: load, export, import, install
+  - the Custom Sprite editor: load, export, import, install, and starting it from the launcher button (development build)
 - **Not checked:**
   - online play with two clients on this version (cameras, Customize, transmog)
   - the editor started from the packaged app
