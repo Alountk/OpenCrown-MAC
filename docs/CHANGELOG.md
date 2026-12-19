@@ -7,9 +7,27 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
 ## 1.4-mac.1
 
 - **Based on OpenCrown 1.4.** Upstream published its source under GPL-2.0-or-later; this fork now carries its `LICENSE`.
-- Not on the Mac yet, because they patch x86 code that the recompiled build does not have: helmet off, custom colours, camp allies that cook, weapon transmog. The launcher hides their options. The Custom Sprite editor is not built for macOS either.
-- Not ported yet: upstream 1.2.1's camera fixes for the Gargoyle and Ancient Dragon fights online. Separate cameras are otherwise expected to work as before (own_camera is unchanged), but this was not checked online on this version.
-- Checked by hand on the merged build: title, a level, gamepad and a clean exit. Not checked: online play on this version, Macs other than an M2 Pro.
+- **Everything from upstream 1.4 now runs on the Mac too.** Each feature was rebuilt on the recompiled build's site hooks instead of upstream's x86 code patches:
+  - **Helmet off.**
+  - **Customize**: custom colours and Custom Sprite.
+  - **Transmogrify**: Morgan's shop row.
+  - **Allies cook in camp**: with its speed slider.
+  - **Separate cameras**: the camera fixes from upstream 1.2.1 for the Gargoyle and Ancient Dragon fights.
+- **The launcher shows their options on macOS again**, including the **Custom Sprite...** button.
+- **Custom Sprite editor for macOS.** It ships inside `OpenCrown.app`. Apple's OpenGL has no BC7, so the editor decodes the game's textures on the CPU.
+- **For testers: `DCP_DEV_CAMP=end`.** Every dungeon stage ends in its area's camp, with your allies (host or offline only). `DCP_DEV_CAMP=1` goes to the camp when you leave town, but with no allies.
+- **The first Play recompiles the game code once**, about 4 minutes, because the hook list changed.
+- **Checked by hand on an M2 Pro:**
+  - title, a level, gamepad and a clean exit
+  - helmet off
+  - custom colours and a Custom Sprite in game
+  - transmog in Morgan's shop
+  - allies cooking in the camp
+  - the Custom Sprite editor: load, export, import, install
+- **Not checked:**
+  - online play with two clients on this version (cameras, Customize, transmog)
+  - the editor started from the packaged app
+  - Macs other than an M2 Pro
 
 ## 1.2-mac.5
 
