@@ -2540,7 +2540,6 @@ int main(int argc, char** argv) {
                     ImGui::SetTooltip("How fast the allies cook: 100%% is the normal pace, lower is slower, higher is faster.\n"
                                       "Online, the host's setting counts. Applies the next time the game starts.");
                 ImGui::EndDisabled();
-#ifndef __APPLE__  // the Custom Sprite editor draws through GL: not in the macOS build yet
                 // Custom Sprite editor (custom-sprite next to this binary): paint your own body art per class; it installs
                 // to <user dir>/CustomSprite/<Class>/ and the game shows it with the Color "Custom Sprite" (Edit / Create).
                 ImGui::Spacing();
@@ -2558,7 +2557,6 @@ int main(int argc, char** argv) {
                 ImGui::TextWrapped("Paint your own character art (needs mouse and keyboard). In the game: Edit / Create > "
                                    "Color > Custom Sprite.");
                 ImGui::PopStyleColor();
-#endif
             } else if (t == 1) {
                 // A key on two actions is allowed (l1/r1 share Left Shift by default) but flagged. fairy_tap / pointer_tap
                 // only apply in their pointer modes, so it is not compared with the normal-mode actions.

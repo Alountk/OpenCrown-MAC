@@ -272,16 +272,14 @@ if(DCP_RENDER)
     target_compile_definitions(opencrown_launcher PRIVATE DCP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" OPENCROWN_VERSION_LABEL="${OPENCROWN_VERSION}-mac.${OPENCROWN_MAC_REVISION}")
   endif()
 
-  if(NOT APPLE)  # the Custom Sprite editor is not built for macOS yet (it draws through GL)
-    # Custom Sprite editor: user body art per class -> <user dir>/CustomSprite/<Class>/ (notes/custom_sprite.md; the
-    # user dir = dcp::user_dir(), since the AppImage is read-only). Started from the launcher or `AppRun --custom-sprite`.
-    add_executable(custom_sprite tools/custom_sprite/main.cpp tools/custom_sprite/sheet.cpp
-      tools/custom_sprite/pose.cpp tools/custom_sprite/psd.cpp tools/custom_sprite/exports.cpp
-      tools/dcp_viewer/anim.cpp src/render/gl.cpp)
-    target_include_directories(custom_sprite PRIVATE tools src)
-    target_link_libraries(custom_sprite PRIVATE dcp_imgui dcp_formats Threads::Threads)
-    set_target_properties(custom_sprite PROPERTIES OUTPUT_NAME "custom-sprite")
-  endif()
+  # Custom Sprite editor: user body art per class -> <user dir>/CustomSprite/<Class>/ (notes/custom_sprite.md; the
+  # user dir = dcp::user_dir(), since the AppImage is read-only). Started from the launcher or `AppRun --custom-sprite`.
+  add_executable(custom_sprite tools/custom_sprite/main.cpp tools/custom_sprite/sheet.cpp
+    tools/custom_sprite/pose.cpp tools/custom_sprite/psd.cpp tools/custom_sprite/exports.cpp
+    tools/dcp_viewer/anim.cpp src/render/gl.cpp)
+  target_include_directories(custom_sprite PRIVATE tools src)
+  target_link_libraries(custom_sprite PRIVATE dcp_imgui dcp_formats Threads::Threads)
+  set_target_properties(custom_sprite PROPERTIES OUTPUT_NAME "custom-sprite")
 endif()
 
 # Mock lobby server (notes/map/lobby_protocol.md) for local multiplayer tests.
