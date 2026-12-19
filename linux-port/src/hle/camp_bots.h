@@ -2,6 +2,9 @@
 // Map: notes/map/camp_cooking.md. Host / offline only; drives only slots that are occupied and NPC-flagged.
 // DCP_BOT_COOK_SPEED=25..200 (percent, launcher slider) = the player's pace.
 // DCP_BOT_LOG=1 logs every step; DCP_BOT_SPEED=<x>, DCP_BOT_SEED=<n>, DCP_BOT_TRACE=1: tests.
+// DCP_DEV_CAMP=1 (arm64, test aid, host / offline only): leaving the town for a dungeon stage goes to the camp of its area first; =A / B / C
+// forces one camp (no NPC allies there: probably added with the first stage, unmapped); =end: every dungeon stage ends
+// in the camp of its area instead (allies included, the mode for testing the bots).
 #pragma once
 #include <cstdint>
 

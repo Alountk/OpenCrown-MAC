@@ -2528,7 +2528,6 @@ int main(int argc, char** argv) {
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
-#ifndef __APPLE__  // camp allies and the Custom Sprite editor are x86 / GL only: not in the macOS build
                 ImGui::Checkbox("Allies cook in camp", &set.ally_cooking);
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Computer-controlled allies cook their own meals in the camp between stages.\n"
@@ -2541,6 +2540,7 @@ int main(int argc, char** argv) {
                     ImGui::SetTooltip("How fast the allies cook: 100%% is the normal pace, lower is slower, higher is faster.\n"
                                       "Online, the host's setting counts. Applies the next time the game starts.");
                 ImGui::EndDisabled();
+#ifndef __APPLE__  // the Custom Sprite editor draws through GL: not in the macOS build yet
                 // Custom Sprite editor (custom-sprite next to this binary): paint your own body art per class; it installs
                 // to <user dir>/CustomSprite/<Class>/ and the game shows it with the Color "Custom Sprite" (Edit / Create).
                 ImGui::Spacing();

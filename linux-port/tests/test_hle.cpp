@@ -5,9 +5,7 @@
 #include <vector>
 
 
-#ifdef __x86_64__
-#include "hle/camp_bots.h"  // x86-only (not built for the recompiled arm64 build)
-#endif
+#include "hle/camp_bots.h"
 #include "hle/kernel/pure.h"
 
 using namespace dcp::hle;
@@ -111,7 +109,6 @@ int main() {
         CHECK(text == "100 0x4000\n106 0x0\n300 0x10000010\n");
         CHECK(parse_input_script(text, &ev, &bad) && ev.size() == 3 && ev[2].frame == 300 && ev[2].buttons == 0x10000010);
     }
-#ifdef __x86_64__
     // Camp bots: the player's pace (launcher "Ally cooking speed", DCP_BOT_COOK_SPEED) and how it scales a step.
     {
         using dcp::camp_bots::cook_speed_percent, dcp::camp_bots::cook_frames;
@@ -124,7 +121,6 @@ int main() {
         CHECK(cook_frames(6.f, 0.75f, 25) == 32 && cook_frames(20.f, 1.f, 100) == 20 && cook_frames(20.f, 1.f, 200) == 10);
         CHECK(cook_frames(1.f, 0.75f, 200) == 1 && cook_frames(0.2f, 1.f, 200) == 1);  // never below one frame
     }
-#endif
 
     std::printf("hle: %d failures\n", g_fail);
     return g_fail ? 1 : 0;
