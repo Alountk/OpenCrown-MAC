@@ -20,6 +20,7 @@
 #include "render/capture.h"
 #include "render/gl.h"
 #include "render/png.h"
+#include "../common/app_icon.h"
 #include "../common/input_defaults.h"
 #include "../common/steam_video.h"
 
@@ -39,6 +40,7 @@ bool open_gpu(const RenderOptions& o, SDL_Window** win, SDL_GPUDevice** dev, std
               std::string* why) {
     *win = SDL_CreateWindow(kTitle, o.width, o.height, window_flags(o));
     if (!*win) { *why = std::string("window: ") + SDL_GetError(); return false; }
+    dcp::app_icon::set_from_env(*win);  // OpenCrown's icon when started by the launcher
 #ifdef __APPLE__
     *dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, false, nullptr);  // Metal takes MSL
 #else
@@ -142,6 +144,7 @@ int run_render_loop(const RenderOptions& o, pthread_t game_thread, void (*finish
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         win = SDL_CreateWindow(kTitle, o.width, o.height, SDL_WINDOW_OPENGL | window_flags(o));
         if (!win) { std::fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError()); return 1; }
+        dcp::app_icon::set_from_env(win);
         ctx = SDL_GL_CreateContext(win);
         if (!ctx) { std::fprintf(stderr, "GL context: %s\n", SDL_GetError()); return 1; }
         if (const char* miss = dcp::gl::load([](const char* n) { return (void*)SDL_GL_GetProcAddress(n); })) {

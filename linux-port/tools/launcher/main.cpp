@@ -82,6 +82,8 @@ extern char** environ;
 #include "net/identity.h"
 #include "net/online_check.h"
 #include "net/update.h"
+#include "../common/app_icon.h"
+#include "mac_dock.h"
 
 namespace {
 
@@ -816,8 +818,8 @@ Tex load_texture_mem(const unsigned char* data, size_t size) {
     return upload_png(SDL_LoadPNG_IO(SDL_IOFromConstMem(data, size), true), nullptr);
 }
 
-// Background + logo (also the window icon) for the current dump folder; reloaded when the folder changes. The binary
-// itself has no icon: it would have to embed the game's art.
+// Background + logo (also the window icon, except on macOS: there the icon is OpenCrown's, see app_icon.h) for the
+// current dump folder; reloaded when the folder changes. The binary itself has no icon: it would have to embed the game's art.
 struct Art {
     std::string dump;  // folder the textures came from
     Tex bg, logo;
@@ -828,7 +830,12 @@ struct Art {
             if (t->id) gl.DeleteTextures(1, &t->id), *t = {};
         if (d.empty()) return;
         bg = load_texture(find_ci(d, "sce_sys/pic0.png"));
+#ifdef __APPLE__
+        (void)win;
+        logo = load_texture(find_ci(d, "sce_sys/icon0.png"));
+#else
         logo = load_texture(find_ci(d, "sce_sys/icon0.png"), win);
+#endif
     }
 };
 
@@ -2080,6 +2087,11 @@ int main(int argc, char** argv) {
     SDL_GL_MakeCurrent(win, glctx);
     SDL_GL_SetSwapInterval(1);
     SDL_SetWindowMinimumSize(win, std::min(int(min_w * deck), win_w), std::min(int(min_h * deck), win_h));
+#ifdef __APPLE__
+    // OpenCrown's icon for the launcher, the game and the editor (they inherit DCP_APP_ICON), never the game's art.
+    set_env(dcp::app_icon::kEnv, mac_source_dir() + "/packaging/AppIcon.png");
+    dcp::app_icon::set_from_env(win);
+#endif
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -2125,6 +2137,7 @@ int main(int argc, char** argv) {
 
     ConnTest conn;
     Art art;
+    bool stepped_aside = false;  // macOS: hidden and out of the Dock while the game's window is up (mac_dock.h)
     // Online identity shared with dcp_run (identity.ini in the user dir, created on first start).
     const dcp::net::Identity ident = dcp::net::load_identity(user);
     FriendsJob friends;
@@ -2271,6 +2284,22 @@ int main(int argc, char** argv) {
         }
         poll_game(game, log_path);
         poll_openers();
+#ifdef __APPLE__
+        // One Dock icon while playing (mac_dock.h): hidden once the game's window is up, back when it ends.
+        if (!selftest && !script.active()) {
+            if (!stepped_aside && game.proc && dcp::launcher::mac_dock::game_window_up(game.proc)) {
+                SDL_HideWindow(win);
+                dcp::launcher::mac_dock::set_in_dock(false);
+                stepped_aside = true;
+            } else if (stepped_aside && !game.proc) {
+                dcp::launcher::mac_dock::set_in_dock(true);
+                dcp::app_icon::set_from_env(win);  // back in the Dock with the bundle's icon (none outside an app): ours again
+                SDL_ShowWindow(win);
+                SDL_RaiseWindow(win);
+                stepped_aside = false;
+            }
+        }
+#endif
 
         // Gamepad: read (closed while the game runs), then decide this frame's own actions from the state ImGui ended
         // the last frame with (B on a page = back to the sidebar, B in a dialog = close it, L1/R1 = page, Start = Play).
