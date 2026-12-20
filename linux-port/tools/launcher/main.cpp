@@ -71,6 +71,7 @@ extern char** environ;
 #include "../common/save_check.h"
 #include "pad_images.h"
 #include "pad_layout.h"
+#include "i18n_ui.h"  // from here on ImGui:: draws translated text
 #include "pad_buttons.h"
 #include "pad_setup.h"
 #include "imgui.h"
@@ -1230,7 +1231,7 @@ int draw_pad_view(const std::vector<Binding>& binds, int capture, float max_h, d
             if (binds[i].action == z.action) idx = i;
         if (idx < 0 || z.view != view) continue;
         const Binding& b = binds[idx];
-        items.push_back({&z, idx, capture == idx ? "..." : b.value.empty() ? "-" : short_key(b.value)});
+        items.push_back({&z, idx, capture == idx ? "..." : b.value.empty() ? "-" : dcp::i18n::text(short_key(b.value))});
         label_w = std::max(label_w, ImGui::CalcTextSize(z.label).x + ImGui::CalcTextSize("    ").x + ImGui::CalcTextSize(items.back().key.c_str()).x + 20);
     }
     const float margin = 14;  // least room between a column and the drawing (for the lines)
@@ -1292,7 +1293,7 @@ int draw_pad_view(const std::vector<Binding>& binds, int capture, float max_h, d
             dl->AddRectFilled(a, e, cap ? line : hot ? IM_COL32(110, 78, 40, 255) : IM_COL32(40, 30, 21, 235), 3);
             dl->AddRect(a, e, bad ? IM_COL32(250, 158, 77, 255) : line, 3, ImDrawFlags_None, bad ? 2.0f : 1.0f);
             const ImVec2 ksz = ImGui::CalcTextSize(it.key.c_str());
-            dl->AddText(ImVec2(a.x + 7, ys[n] - lh * 0.5f), cap ? IM_COL32(30, 18, 8, 255) : IM_COL32(190, 175, 150, 255), it.z->label);
+            dl->AddText(ImVec2(a.x + 7, ys[n] - lh * 0.5f), cap ? IM_COL32(30, 18, 8, 255) : IM_COL32(190, 175, 150, 255), dcp::i18n::format(it.z->label));
             dl->AddText(ImVec2(e.x - 7 - ksz.x, ys[n] - lh * 0.5f), cap ? IM_COL32(30, 18, 8, 255) : b.value.empty() ? IM_COL32(150, 140, 120, 255) : IM_COL32(237, 224, 199, 255), it.key.c_str());
             if (hot) {
                 auto lab = kLabels.find(b.action);
@@ -1399,7 +1400,7 @@ void draw_friend_lists(const dcp::net::FriendsState& L, bool busy, Act act, std:
             ImGui::PushID(r.account_id.c_str());
             ImGui::AlignTextToFramePadding();
             ImGui::Bullet();
-            ImGui::TextUnformatted(r.name.empty() ? "(no name)" : r.name.c_str());
+            imgui_raw::TextUnformatted(r.name.empty() ? dcp::i18n::format("(no name)") : r.name.c_str());
             ImGui::SameLine();
             ImGui::BeginDisabled(busy);
             if (ImGui::SmallButton("Accept")) act(FriendsAction::Accept, r.account_id);
@@ -1416,7 +1417,7 @@ void draw_friend_lists(const dcp::net::FriendsState& L, bool busy, Act act, std:
             ImGui::PushID(r.account_id.c_str());
             ImGui::AlignTextToFramePadding();
             ImGui::Bullet();
-            ImGui::TextUnformatted(r.name.empty() ? "(no name)" : r.name.c_str());
+            imgui_raw::TextUnformatted(r.name.empty() ? dcp::i18n::format("(no name)") : r.name.c_str());
             ImGui::SameLine();
             ImGui::BeginDisabled(busy);
             if (ImGui::SmallButton("Cancel")) act(FriendsAction::Decline, r.account_id);
@@ -1447,7 +1448,7 @@ void draw_friend_lists(const dcp::net::FriendsState& L, bool busy, Act act, std:
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(f.name.empty() ? "(no name)" : f.name.c_str());
+            imgui_raw::TextUnformatted(f.name.empty() ? dcp::i18n::format("(no name)") : f.name.c_str());
             ImGui::TableNextColumn();
             if (!f.online) ImGui::TextColored(kDim, "Offline");
             else if (!f.join_code.empty()) ImGui::TextColored(kGood, "Online, in a room");
@@ -1825,13 +1826,13 @@ struct FolderBrowser {
         auto row = [&](const std::string& label, bool dump, const std::string& path, int id) {
             ImGui::PushID(id);
             if (dump) ImGui::PushStyleColor(ImGuiCol_Text, kGold);
-            if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(0, ImGui::GetFrameHeight()))) go_to = path;
+            if (imgui_raw::Selectable(label.c_str(), false, 0, ImVec2(0, ImGui::GetFrameHeight()))) go_to = path;
             if (dump) ImGui::PopStyleColor();
             if (first && refocus > 0) focus_last_item(show_focus);
             first = false;
             ImGui::PopID();
         };
-        if (dir != "/") row("..   (up one folder)", false, parent_dir(dir), -1);
+        if (dir != "/") row(dcp::i18n::format("..   (up one folder)"), false, parent_dir(dir), -1);
         for (size_t i = 0; i < entries.size(); ++i)
             row(entries[i].name + (entries[i].dump ? "      [dump]" : ""), entries[i].dump, join(dir, entries[i].name), int(i));
         if (!error.empty()) ImGui::TextColored(kBad, "%s", error.c_str());
@@ -2284,6 +2285,7 @@ int main(int argc, char** argv) {
                 browser.open(int(g_pick_target), g_pick_target == 1 ? set.saves : set.dump, false);
             }
         }
+        dcp::i18n::set_language(set.language);
         poll_game(game, log_path);
         poll_openers();
 #ifdef __APPLE__
@@ -2558,6 +2560,20 @@ int main(int argc, char** argv) {
                 if (!dump_ok(checks)) ImGui::TextColored(kBad, "The dump folder is incomplete or not supported; the game cannot start.");
                 ImGui::Spacing();
                 ImGui::Separator();
+                ImGui::Spacing();
+                // The languages the game's own files carry (DRACRO_US.CPK message sheets + localised menus).
+                static const char* const kLangIds[] = {"en", "fr", "es", "de", "it"};
+                static const char* const kLangNames[] = {"English", "Fran\xc3\xa7" "ais", "Espa\xc3\xb1" "ol", "Deutsch",
+                                                         "Italiano"};
+                int lang = 0;
+                for (int i = 0; i < 5; ++i)
+                    if (set.language == kLangIds[i]) lang = i;
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Language:");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(160 * scale);
+                if (ImGui::Combo("##language", &lang, kLangNames, 5)) set.language = kLangIds[lang];
+                ImGui::TextColored(kDim, "This launcher and the game's text and menus. The game changes the next time it starts.");
                 ImGui::Spacing();
                 ImGui::Checkbox("Allies cook in camp", &set.ally_cooking);
                 if (ImGui::IsItemHovered())
@@ -2841,20 +2857,6 @@ int main(int argc, char** argv) {
                     ImGui::InputInt("Height", &set.height, 0);
                     set.width = std::clamp(set.width, 320, 16384), set.height = std::clamp(set.height, 180, 16384);
                 }
-                ImGui::Spacing();
-                // The languages the game's own files carry (DRACRO_US.CPK message sheets + localised menus).
-                static const char* const kLangIds[] = {"en", "fr", "es", "de", "it"};
-                static const char* const kLangNames[] = {"English", "Fran\xc3\xa7" "ais", "Espa\xc3\xb1" "ol", "Deutsch",
-                                                         "Italiano"};
-                int lang = 0;
-                for (int i = 0; i < 5; ++i)
-                    if (set.language == kLangIds[i]) lang = i;
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted("Language:");
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(160 * scale);
-                if (ImGui::Combo("##language", &lang, kLangNames, 5)) set.language = kLangIds[lang];
-                ImGui::TextColored(kDim, "Game text and menus; applies the next time the game starts.");
             } else if (t == 3) {
                 auto text_field = [](const char* id, std::string& v, size_t cap, float w) {
                     char buf[512];
@@ -2965,15 +2967,15 @@ int main(int argc, char** argv) {
                                            "%s", r.verdict.c_str());
                         ImGui::TextColored(r.lobby_ok ? kGood : kBad, "Lobby:");
                         ImGui::SameLine();
-                        ImGui::Text("%s%s%s (%d ms)", r.lobby_msg.c_str(), r.your_ip.empty() ? "" : ", sees you as ",
+                        ImGui::Text("%s%s%s (%d ms)", dcp::i18n::text(r.lobby_msg).c_str(), r.your_ip.empty() ? "" : dcp::i18n::format(", sees you as "),
                                     r.your_ip.c_str(), r.lobby_ms);
                         ImGui::TextColored(r.stun_ok ? kGood : kBad, "Public UDP endpoint:");
                         ImGui::SameLine();
                         if (r.stun_ok)
                             ImGui::Text("%s:%u %s, NAT: %s", r.public_ip.c_str(), r.public_port, r.stun_msg.c_str(),
-                                        r.nat_same == 1 ? "endpoint-independent (good)"
-                                        : r.nat_same == 0 ? "symmetric (direct connections likely fail)"
-                                                          : "not checked");
+                                        dcp::i18n::format(r.nat_same == 1 ? "endpoint-independent (good)"
+                                                          : r.nat_same == 0 ? "symmetric (direct connections likely fail)"
+                                                                            : "not checked"));
                         else ImGui::TextUnformatted(r.stun_msg.c_str());
                         if (r.upnp_tried) {
                             ImGui::TextColored(r.upnp_ok ? kGood : kWarn, "UPnP:");
@@ -2989,7 +2991,7 @@ int main(int argc, char** argv) {
             } else if (t == 4) {
                 const std::string save_dir = set.saves.empty() ? saves : set.saves;
                 ImGui::TextUnformatted("Save folder (the game keeps SAVEDATA00 inside it):");
-                ImGui::Text("%s%s", save_dir.c_str(), set.saves.empty() ? "  (default)" : "");
+                ImGui::Text("%s%s", save_dir.c_str(), set.saves.empty() ? dcp::i18n::format("  (default)") : "");
                 if (type_saves) {  // no folder dialog: type the path, Use applies it
                     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
                     ImGui::TextWrapped("%s", pick_msg.c_str());
@@ -3066,7 +3068,7 @@ int main(int argc, char** argv) {
                                    "the game log%s. "
                                    "IP addresses, other players' ids, your user and PC name are removed first; "
                                    "Preview shows exactly what is sent. Up to 5 reports a day.",
-                                   int(dcp::net::kBugReportLogMax / 1024), have_log ? "" : " (no log yet: play once first)");
+                                   int(dcp::net::kBugReportLogMax / 1024), have_log ? "" : dcp::i18n::format(" (no log yet: play once first)"));
                 ImGui::PopStyleColor();
                 ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x * 0.85f, io.DisplaySize.y * 0.75f), ImGuiCond_Appearing);
                 if (ImGui::BeginPopupModal("Report preview", nullptr)) {
@@ -3218,7 +3220,7 @@ int main(int argc, char** argv) {
                 if (ImGui::SmallButton("Show log")) ImGui::OpenPopup("Last run log");
             } else if (!dump_ok(checks)) {
                 // The reason, not just "incomplete": the short form (up to the first ':') here, all of it on hover.
-                std::string why = dump_problem(checks);
+                std::string why = dcp::i18n::text(dump_problem(checks));
                 ImGui::TextColored(kBad, "Can't play: %s", why.substr(0, why.find(':')).c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", why.c_str());
                 if (ImGui::IsItemClicked()) page = 0;
@@ -3339,7 +3341,7 @@ int main(int argc, char** argv) {
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, kDim);
             ImGui::TextWrapped("Default: %s%s", saves.c_str(),
-                               exists(saves + "/SAVEDATA00") ? "  (saves found here)" : "");
+                               exists(saves + "/SAVEDATA00") ? dcp::i18n::format("  (saves found here)") : "");
             ImGui::PopStyleColor();
             ImGui::Spacing();
             if (ImGui::Button("Use the default")) {
