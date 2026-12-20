@@ -4,6 +4,10 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## Unreleased
+
+- **The launcher speaks the game's languages.** The Language selector moved from Settings > Display to the Game page, and now also changes the launcher itself (English, French, Spanish, German, Italian), at once. The game still changes the next time it starts. Low-level error details, the Custom Sprite editor and the release notes stay in English.
+
 ## 1.4-mac.2
 
 - **OpenCrown's own icon everywhere.** The launcher no longer takes the game's store art (`sce_sys/icon0.png`) as its Dock icon; the launcher, the game and the Custom Sprite editor all show OpenCrown's icon (`packaging/AppIcon.png`, passed to the game and the editor in `DCP_APP_ICON`).

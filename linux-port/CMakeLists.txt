@@ -349,6 +349,8 @@ target_compile_definitions(test_pad_layout PRIVATE DCP_PAD_ASSETS_DIR="${CMAKE_C
 add_test(NAME pad_layout COMMAND test_pad_layout)
 add_executable(test_pad_remap tests/test_pad_remap.cpp)  # per-gamepad button remap: ids, file format, defaults
 add_test(NAME pad_remap COMMAND test_pad_remap)
+add_executable(test_launcher_i18n tests/test_launcher_i18n.cpp)  # launcher translations: complete, drawable, same formats (header only)
+add_test(NAME launcher_i18n COMMAND test_launcher_i18n)
 add_executable(test_launcher_platform tests/test_launcher_platform.cpp)  # launcher spawn / opener / exe path glue (header only)
 add_test(NAME launcher_platform COMMAND test_launcher_platform)
 add_executable(test_yield_throttle tests/test_yield_throttle.cpp)  # busy-wait throttle (header only)
