@@ -66,6 +66,7 @@ Tick a box only after the outcome was observed.
 - [x] Upstream 1.4 parity on arm64 (released as 1.4-mac.1): helmet off, custom colours, weapon transmog, camp allies that cook (site hooks instead of x86 byte patches) and the Custom Sprite editor (CPU BC7 on Apple's GL)
 - [x] Ported upstream 1.2.1's own_camera fight fixes (Gargoyle and Ancient Dragon fights, camera shake at the start of some fights) to the arm64 site hooks
 - [x] OpenCrown's own icon for the launcher, the game and the Custom Sprite editor, and one Dock icon while playing (the launcher steps aside until the game ends); released as 1.4-mac.2
+- [x] Language selector on the Game page, which also changes the launcher's own text (en, fr, es, de, it); released as 1.4-mac.3
 - [ ] Online test with two clients on 1.4-mac.1: separate cameras, Customize and transmog
 - [ ] Recomp Achievements (RecompLauncher): implement the `sceNpTrophy*` calls (today logged as UNIMPL) so each trophy unlock fires a named event through the [library](https://github.com/elripalda/RecompAchievements) (macOS build not checked on Apple Silicon yet), and agree the list with the RecompLauncher team, which reviews it before it goes live
 - [ ] Cloud saves (OneDrive, Google Drive, iCloud Drive, ...). First check that pointing the launcher's Save Folder at a folder the provider's desktop client syncs works (not tried), and decide what happens when two Macs change the save before it syncs; direct integration with each provider's API only if that is not enough
