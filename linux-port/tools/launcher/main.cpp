@@ -2017,6 +2017,16 @@ int main(int argc, char** argv) {
     const std::string settings_path = user + "/launcher.ini", input_path = user + "/input.ini",
                       log_path = user + "/logs/last_run.log", saves = user + "/saves";
     Settings set;
+#ifdef __APPLE__
+    {  // a first start speaks the Mac's language when the launcher has it; launcher.ini always records `language` after
+        std::vector<std::string> preferred;
+        if (SDL_Locale** l = SDL_GetPreferredLocales(nullptr)) {
+            for (SDL_Locale** p = l; *p; ++p) preferred.push_back((*p)->language);
+            SDL_free(l);
+        }
+        set.language = dcp::i18n::first_start(preferred);
+    }
+#endif
     load_settings(settings_path, set);
     const std::string fallback_name = valid_name(set.name) ? set.name : random_player_name();
     if (!valid_name(set.name)) {
