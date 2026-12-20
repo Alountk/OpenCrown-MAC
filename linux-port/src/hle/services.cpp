@@ -50,7 +50,7 @@ DCP_SYSV int32_t sceUserServiceGetLoginUserIdList(int32_t* list) {  // 4 slots, 
 }
 
 // ---- libSceSystemService ----
-// System language from $DCP_LANGUAGE (launcher Game page: en / fr / es / de / it), as the PS4 LANG code. The game
+// System language from $DCP_LANGUAGE (launcher Game page on macOS, Display tab elsewhere: en / fr / es / de / it), as the PS4 LANG code. The game
 // maps it at start (FUN_00016da0 / FUN_00017750, jump tables 0x644ca8 / 0x644cfc): 2 / 22 -> French, 3 / 20 ->
 // Spanish, 4 -> German, 5 -> Italian, anything else -> English (US). The UK English sheets in DRACRO_US.CPK are
 // never selected by any LANG value.

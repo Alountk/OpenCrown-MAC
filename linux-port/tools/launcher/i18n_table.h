@@ -264,6 +264,7 @@
 {"Saved. The game uses this the next time it starts.", "Enregistré. Le jeu l'utilisera à son prochain démarrage.", "Guardado. El juego lo usará la próxima vez que se abra.", "Gespeichert. Das Spiel nutzt dies beim nächsten Start.", "Salvato. Il gioco lo userà al prossimo avvio."},
 {"Start over", "Recommencer", "Empezar de nuevo", "Von vorn", "Ricomincia"},
 {"Try your buttons. Pressed: %s", "Essayez vos boutons. Appuyé : %s", "Prueba los botones. Pulsado: %s", "Teste deine Tasten. Gedrückt: %s", "Prova i pulsanti. Premuto: %s"},
+{"(nothing)", "(rien)", "(nada)", "(nichts)", "(niente)"},
 {"Done", "Terminé", "Listo", "Fertig", "Fatto"},
 {"Remove saved setup", "Supprimer la configuration", "Borrar la configuración", "Gespeicherte Einrichtung löschen", "Elimina la configurazione"},
 {"Removed. Restart the launcher to test without it.", "Supprimée. Redémarrez le lanceur pour tester sans elle.", "Borrada. Reinicia el launcher para probar sin ella.", "Gelöscht. Starte den Launcher neu, um ohne sie zu testen.", "Eliminata. Riavvia il launcher per provare senza."},

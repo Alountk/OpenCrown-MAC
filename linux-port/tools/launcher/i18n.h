@@ -1,4 +1,5 @@
 // Launcher text in the language of the Game page's selector (en / fr / es / de / it, the same setting the game gets).
+// macOS only: elsewhere nothing calls set_language and the launcher stays in English, as upstream's.
 // The launcher's code keeps its English literals: they are the keys of i18n_table.h, looked up when the text is drawn.
 // Whatever has no translation (paths, player names, low-level errors) is shown as it is.
 #pragma once
@@ -39,9 +40,8 @@ inline const char* column(const Row& r, int lang) {
 
 inline bool is_pattern(const char* s) { return std::strstr(s, "{}") || std::strstr(s, "{t}"); }
 
-// The translation of a whole text; nullptr when there is none (or the language is English).
-inline const char* find(const std::string& en) {
-    if (current() == 0 || en.empty()) return nullptr;
+// The row of a whole text, nullptr when there is none.
+inline const Row* row(const std::string& en) {
     static const auto index = [] {
         std::unordered_map<std::string, const Row*> m;
         for (const Row& r : kRows)
@@ -49,7 +49,14 @@ inline const char* find(const std::string& en) {
         return m;
     }();
     const auto it = index.find(en);
-    return it == index.end() ? nullptr : column(*it->second, current());
+    return it == index.end() ? nullptr : it->second;
+}
+
+// The translation of a whole text; nullptr when there is none (or the language is English).
+inline const char* find(const std::string& en) {
+    if (current() == 0) return nullptr;
+    const Row* r = row(en);
+    return r ? column(*r, current()) : nullptr;
 }
 
 // Splits "Step {} of {}: {t}" into its literal parts; `nested` tells which gaps are "{t}".
@@ -98,12 +105,12 @@ inline std::string text(const std::string& en) {
 }
 
 // A widget label: leading spaces and the "##id" part are kept apart from the text. "Text###<English label>" gives the
-// widget the same ImGui id in every translation.
+// widget the same ImGui id in every language, English included (ImGui hashes the "###" too).
 inline std::string label(const std::string& en) {
     const size_t b = en.find_first_not_of(' '), e = en.find("##");
     if (b == std::string::npos || b == e) return en;
-    const char* t = find(en.substr(b, e == std::string::npos ? e : e - b));
-    return t ? en.substr(0, b) + t + "###" + en : en;
+    const Row* r = row(en.substr(b, e == std::string::npos ? e : e - b));
+    return r ? en.substr(0, b) + column(*r, current()) + "###" + en : en;
 }
 
 // A printf format.

@@ -2285,7 +2285,7 @@ int main(int argc, char** argv) {
                 browser.open(int(g_pick_target), g_pick_target == 1 ? set.saves : set.dump, false);
             }
         }
-        dcp::i18n::set_language(set.language);
+        if (kMac) dcp::i18n::set_language(set.language);
         poll_game(game, log_path);
         poll_openers();
 #ifdef __APPLE__
@@ -2515,6 +2515,23 @@ int main(int argc, char** argv) {
                 settings_select = 0;
                 ImGui::Spacing();
             }
+            // On the Game page on macOS, where it also sets the launcher's language; on the Display page elsewhere, as upstream.
+            auto language_selector = [&] {
+                // The languages the game's own files carry (DRACRO_US.CPK message sheets + localised menus).
+                static const char* const kLangIds[] = {"en", "fr", "es", "de", "it"};
+                static const char* const kLangNames[] = {"English", "Fran\xc3\xa7" "ais", "Espa\xc3\xb1" "ol", "Deutsch",
+                                                         "Italiano"};
+                int lang = 0;
+                for (int i = 0; i < 5; ++i)
+                    if (set.language == kLangIds[i]) lang = i;
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Language:");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(160 * scale);
+                if (ImGui::Combo("##language", &lang, kLangNames, 5)) set.language = kLangIds[lang];
+                ImGui::TextColored(kDim, "%s", kMac ? "This launcher and the game's text and menus. The game changes the next time it starts."
+                                                    : "Game text and menus; applies the next time the game starts.");
+            };
             if (t == 0) {
                 ImGui::TextUnformatted("Game folder (your own copy, already unpacked: eboot.bin and the .CPK files) or a .pkg:");
                 ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Browse...").x - ImGui::GetStyle().FramePadding.x * 4);
@@ -2561,20 +2578,7 @@ int main(int argc, char** argv) {
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
-                // The languages the game's own files carry (DRACRO_US.CPK message sheets + localised menus).
-                static const char* const kLangIds[] = {"en", "fr", "es", "de", "it"};
-                static const char* const kLangNames[] = {"English", "Fran\xc3\xa7" "ais", "Espa\xc3\xb1" "ol", "Deutsch",
-                                                         "Italiano"};
-                int lang = 0;
-                for (int i = 0; i < 5; ++i)
-                    if (set.language == kLangIds[i]) lang = i;
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted("Language:");
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(160 * scale);
-                if (ImGui::Combo("##language", &lang, kLangNames, 5)) set.language = kLangIds[lang];
-                ImGui::TextColored(kDim, "This launcher and the game's text and menus. The game changes the next time it starts.");
-                ImGui::Spacing();
+                if (kMac) language_selector(), ImGui::Spacing();
                 ImGui::Checkbox("Allies cook in camp", &set.ally_cooking);
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Computer-controlled allies cook their own meals in the camp between stages.\n"
@@ -2857,6 +2861,7 @@ int main(int argc, char** argv) {
                     ImGui::InputInt("Height", &set.height, 0);
                     set.width = std::clamp(set.width, 320, 16384), set.height = std::clamp(set.height, 180, 16384);
                 }
+                if (!kMac) ImGui::Spacing(), language_selector();
             } else if (t == 3) {
                 auto text_field = [](const char* id, std::string& v, size_t cap, float w) {
                     char buf[512];

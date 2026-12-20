@@ -202,7 +202,7 @@ private:
                 if (SDL_GetGamepadAxis(test_, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) held += held.empty() ? "L2" : ", L2";
                 if (SDL_GetGamepadAxis(test_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) held += held.empty() ? "R2" : ", R2";
             }
-            ImGui::TextWrapped("Try your buttons. Pressed: %s", held.empty() ? "-" : held.c_str());
+            ImGui::TextWrapped("Try your buttons. Pressed: %s", held.empty() ? dcp::i18n::format("(nothing)") : held.c_str());
             if (ImGui::Button("Done")) release(), message_.clear(), close();
         }
         if (joy_ && !saved_ && padmap::has_line(file_, guid())) {

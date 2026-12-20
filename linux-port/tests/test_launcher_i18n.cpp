@@ -72,7 +72,7 @@ int main() {
 
     i18n::set_language("en");
     eq(i18n::text("Ready to play."), "Ready to play.");
-    eq(i18n::label("Browse##install"), "Browse##install");
+    eq(i18n::label("Browse##install"), "Browse###Browse##install");
     i18n::set_language("xx");  // unknown: English
     eq(i18n::format("Close"), "Close");
 
@@ -88,7 +88,21 @@ int main() {
        "sce_module/libc.prx sigue cifrado: vuelve a volcarlo, descifrado (o bórralo)");
     eq(i18n::text("<- Cross"), "<- Equis");
     eq(i18n::text("You and Home are now friends."), "Tú y Home ya sois amigos.");  // a player's name stays
-    // Labels: the spaces stay and the widget's id is the English label's in every translation.
+    // Labels: the spaces stay, and what ImGui hashes as the id (from "###" on) is the same in every language.
+    for (const i18n::Row& r : i18n::kRows) {
+        if (i18n::is_pattern(r.en)) continue;
+        for (const char* suffix : {"", "##id"}) {
+            std::set<std::string> ids;
+            for (int l = 0; l < 5; ++l) {
+                i18n::current() = l;
+                const std::string s = i18n::label(std::string(r.en) + suffix);
+                const size_t at = s.find("###");
+                ids.insert(at == std::string::npos ? s : s.substr(at));
+            }
+            check(ids.size() == 1, std::string("id changes with the language: ") + r.en);
+        }
+    }
+    i18n::set_language("es");
     eq(i18n::label("   Update##update"), "   Actualizar###   Update##update");
     eq(i18n::label("##language"), "##language");
     eq(i18n::label("720p"), "720p");
