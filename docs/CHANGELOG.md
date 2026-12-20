@@ -4,7 +4,7 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
-## Unreleased
+## 1.4-mac.2
 
 - **OpenCrown's own icon everywhere.** The launcher no longer takes the game's store art (`sce_sys/icon0.png`) as its Dock icon; the launcher, the game and the Custom Sprite editor all show OpenCrown's icon (`packaging/AppIcon.png`, passed to the game and the editor in `DCP_APP_ICON`).
 - **One Dock icon while playing.** Once the game's window is up the launcher hides and leaves the Dock; it comes back when the game ends. While the first Play recompiles, the launcher stays visible with its progress.
