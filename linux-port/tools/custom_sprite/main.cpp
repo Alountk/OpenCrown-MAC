@@ -34,6 +34,7 @@
 
 extern char** environ;  // unistd.h declares it on Linux (_GNU_SOURCE) only
 
+#include "common/app_icon.h"
 #include "common/input_defaults.h"
 #include "custom_sprite/body_parts.h"
 #include "custom_sprite/exports.h"
@@ -2806,6 +2807,7 @@ int main(int argc, char** argv) {
         error_box("OpenCrown Custom Sprite", SDL_GetError());
         return 1;
     }
+    dcp::app_icon::set_from_env(win);  // OpenCrown's icon when started by the launcher
     app.win = win;
     SDL_GLContext gl = SDL_GL_CreateContext(win);
     if (!gl) {
