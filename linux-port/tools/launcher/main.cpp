@@ -2023,6 +2023,10 @@ int main(int argc, char** argv) {
         if (!selftest) save_settings(settings_path, set);
     }
     Game game;
+#ifdef __APPLE__
+    // OpenCrown's icon for the launcher, the game and the editor (they inherit DCP_APP_ICON), never the game's art.
+    set_env(dcp::app_icon::kEnv, mac_source_dir() + "/packaging/AppIcon.png");
+#endif
     // --play: the Play button without the window. Waits so Steam sees the game running; on anything that needs
     // the player it falls through to the launcher, which then shows the reason (Play bar, log popup).
     if (play_now && !selftest && set.saves_chosen && dump_ok(validate_game(set)) &&
@@ -2088,9 +2092,7 @@ int main(int argc, char** argv) {
     SDL_GL_SetSwapInterval(1);
     SDL_SetWindowMinimumSize(win, std::min(int(min_w * deck), win_w), std::min(int(min_h * deck), win_h));
 #ifdef __APPLE__
-    // OpenCrown's icon for the launcher, the game and the editor (they inherit DCP_APP_ICON), never the game's art.
-    set_env(dcp::app_icon::kEnv, mac_source_dir() + "/packaging/AppIcon.png");
-    dcp::app_icon::set_from_env(win);
+    dcp::app_icon::set_from_env(win);  // DCP_APP_ICON, set before --play
 #endif
 
     IMGUI_CHECKVERSION();

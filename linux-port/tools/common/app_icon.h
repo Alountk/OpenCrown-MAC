@@ -21,7 +21,14 @@ inline bool set_from(SDL_Window* win, const char* path) {
     return ok;
 }
 
-// Sets the icon from DCP_APP_ICON (no-op when it is unset).
-inline bool set_from_env(SDL_Window* win) { return set_from(win, std::getenv(kEnv)); }
+// Sets the icon from DCP_APP_ICON (no-op when it is unset, and everywhere but macOS: Linux keeps upstream's icons).
+inline bool set_from_env(SDL_Window* win) {
+#ifdef __APPLE__
+    return set_from(win, std::getenv(kEnv));
+#else
+    (void)win;
+    return false;
+#endif
+}
 
 }  // namespace dcp::app_icon
