@@ -20,6 +20,79 @@
     "program": ["opencrown-rl.sh"],
     "args": ["--play", "--game={input:game}"]
   },
+  "settings": [
+    {"id": "language", "label": "Language", "group": "Game", "in": "args", "help": "The game's text and menus.", "choices": [
+        {"label": "Your Mac's", "args": []},
+        {"label": "English", "args": ["--language=en"]},
+        {"label": "Français", "args": ["--language=fr"]},
+        {"label": "Español", "args": ["--language=es"]},
+        {"label": "Deutsch", "args": ["--language=de"]},
+        {"label": "Italiano", "args": ["--language=it"]}
+      ]},
+    {"id": "ally_cooking", "label": "Allies cook in camp", "group": "Game", "in": "args", "help": "Computer-controlled allies cook their own meals in the camp between stages.", "choices": [
+        {"label": "On", "args": []},
+        {"label": "Off", "args": ["--ally-cooking=0"]}
+      ]},
+    {"id": "ally_cook_speed", "label": "Ally cooking speed", "group": "Game", "in": "args", "help": "Percent of their usual pace.", "slider": {"min": 25, "max": 200, "step": 5, "format": "%g"}, "args": ["--ally-cook-speed", "{value}"]},
+    {"id": "display", "label": "Display", "group": "Display", "in": "args", "help": "Big Picture always plays full screen.", "choices": [
+        {"label": "Window", "args": []},
+        {"label": "Full screen", "args": ["--display=fullscreen"]}
+      ]},
+    {"id": "window_size", "label": "Window size", "group": "Display", "in": "args", "choices": [
+        {"label": "1280x720", "args": []},
+        {"label": "1600x900", "args": ["--window-size=1600x900"]},
+        {"label": "1920x1080", "args": ["--window-size=1920x1080"]}
+      ]},
+    {"id": "uhd", "label": "4K rendering", "group": "Display", "in": "args", "help": "PS4 Pro mode: the game draws at 3840x2160 with its Pro graphics. Render resolution and FSR are not used with it.", "choices": [
+        {"label": "Off", "args": []},
+        {"label": "On", "args": ["--uhd=1"]}
+      ]},
+    {"id": "render_res", "label": "Render resolution", "group": "Display", "in": "args", "help": "What the game draws at before it is scaled to the window.", "choices": [
+        {"label": "1080p", "args": []},
+        {"label": "720p", "args": ["--render-res=720p"]},
+        {"label": "1440p", "args": ["--render-res=1440p"]},
+        {"label": "2160p", "args": ["--render-res=2160p"]},
+        {"label": "The window's size", "args": ["--render-res=window"]}
+      ]},
+    {"id": "vsync", "label": "VSync", "group": "Display", "in": "args", "choices": [
+        {"label": "Off", "args": []},
+        {"label": "On", "args": ["--vsync=1"]}
+      ]},
+    {"id": "fsr", "label": "AMD FSR 1 upscaling", "group": "Display", "in": "args", "help": "Upscales a lower render resolution to the window.", "choices": [
+        {"label": "Off", "args": []},
+        {"label": "On", "args": ["--fsr=1"]}
+      ]},
+    {"id": "sharpening", "label": "Sharpening", "group": "Display", "in": "args", "help": "Percent; 0 is off.", "slider": {"min": 0, "max": 100, "step": 5, "format": "%g"}, "args": ["--sharpening", "{value}"]},
+    {"id": "renderer", "label": "Renderer", "group": "Display", "in": "args", "advanced": true, "help": "Auto uses SDL GPU and falls back to OpenGL.", "choices": [
+        {"label": "Auto", "args": []},
+        {"label": "SDL GPU", "args": ["--renderer=gpu"]},
+        {"label": "OpenGL", "args": ["--renderer=gl"]}
+      ]},
+    {"id": "rumble", "label": "Controller vibration", "group": "Controls", "in": "args", "choices": [
+        {"label": "On", "args": []},
+        {"label": "Off", "args": ["--rumble=0"]}
+      ]},
+    {"id": "confirm", "label": "Confirm button", "group": "Controls", "in": "args", "help": "Circle confirms and Cross cancels in menus, as on Japanese consoles.", "choices": [
+        {"label": "Cross", "args": []},
+        {"label": "Circle", "args": ["--confirm=circle"]}
+      ]},
+    {"id": "server", "label": "Server", "group": "Online", "in": "args", "help": "Friends are per server.", "choices": [
+        {"label": "OpenCrown", "args": []},
+        {"label": "Shared (with DCP PC players)", "args": ["--server=shared"]}
+      ]},
+    {"id": "own_camera", "label": "Separate cameras when I host", "group": "Online", "in": "args", "help": "Each player's screen follows their own character. Not on the shared server.", "choices": [
+        {"label": "On", "args": []},
+        {"label": "Off", "args": ["--own-camera=0"]}
+      ]},
+    {"id": "chat", "label": "Room text chat", "group": "Online", "in": "args", "choices": [
+        {"label": "On", "args": []},
+        {"label": "Off", "args": ["--chat=0"]}
+      ]},
+    {"id": "upnp", "label": "Open the game's port on the router (UPnP)", "group": "Online", "in": "args", "advanced": true, "choices": [
+        {"label": "On", "args": []},
+        {"label": "Off", "args": ["--upnp=0"]}
+      ]}
+  ],
   "saves": ["{data}/saves", "{data}/user"],
   "folders": {
     "logs": [{ "path": "{data}/user/logs" }]
