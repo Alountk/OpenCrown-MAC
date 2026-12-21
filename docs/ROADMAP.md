@@ -71,7 +71,7 @@ Tick a box only after the outcome was observed.
 - [ ] Online test with two clients on 1.4-mac.1: separate cameras, Customize and transmog
 - [x] Listed on RecompLauncher as `opencrown-mac`; the README badge links to its page
 - [x] RecompLauncher: game and build logs in its data folder (sent with crash reports, Open Logs Folder button) and the requirements on the game's page. Not checked inside RecompLauncher itself. Not released yet
-- [ ] RecompLauncher: the launcher's settings (language, renderer, 4K, VSync, FSR, full screen, online) on the game's page (`settings`), since RecompLauncher starts the game without OpenCrown's launcher
+- [x] RecompLauncher: the launcher's settings on the game's page (`settings`: language, display, 4K, render resolution, VSync, FSR, sharpening, renderer, ally cooking, vibration, confirm button, server, cameras, chat, UPnP), since RecompLauncher starts the game without OpenCrown's launcher. Checked with the script's tests and `dcp_run --dry`; not checked inside RecompLauncher itself. Not released yet
 - [ ] Recomp Achievements (RecompLauncher): implement the `sceNpTrophy*` calls (today logged as UNIMPL) so each trophy unlock fires a named event through the [library](https://github.com/elripalda/RecompAchievements) (macOS build not checked on Apple Silicon yet), and agree the list with the RecompLauncher team, which reviews it before it goes live
 - [ ] Cloud saves (OneDrive, Google Drive, iCloud Drive, ...). First check that pointing the launcher's Save Folder at a folder the provider's desktop client syncs works (not tried), and decide what happens when two Macs change the save before it syncs; direct integration with each provider's API only if that is not enough
 - [ ] Gitea remote (parked)
