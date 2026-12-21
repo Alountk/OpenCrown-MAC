@@ -68,9 +68,11 @@ The app is the launcher plus a copy of the source tree. Play works as above: the
 
 ## RecompLauncher
 
-Each release also carries `OpenCrown-<version>-mac.<n>-macos-arm64.zip` for [RecompLauncher](https://recomplauncher.com): the app, `opencrown-rl.sh` and `recomplauncher.json`. The launcher asks for your CUSA10454 folder or PKG, the script builds the game from it and starts it, and everything the game writes stays in the launcher's data folder (`recompdata`): saves and settings, plus the build and the unpacked package under `cache`. The Xcode command line tools and `cmake` are still needed, and the first build downloads its dependencies.
+Each release also carries `OpenCrown-<version>-mac.<n>-macos-arm64.zip` for [RecompLauncher](https://recomplauncher.com): the app, `opencrown-rl.sh` and `recomplauncher.json`. The launcher asks for your CUSA10454 folder or PKG, the script builds the game from it and starts it, and everything the game writes stays in the launcher's data folder (`recompdata`): saves and settings, plus the build and the unpacked package under `cache`. The Xcode command line tools and `cmake` are still needed, and the first build downloads its dependencies; the game's page lists them under System Requirements.
 
-Checked by running the script by hand from an unzipped copy, with an unpacked game folder. Not checked: inside RecompLauncher itself, and with a PKG through it.
+Logs go to `recompdata/user/logs`: `last_run.log` is the newest game (the two before it stay as `last_run.1.log` and `last_run.2.log`) and `prepare.log` the newest build. RecompLauncher sends the newest one with a crash report, and **Open Logs Folder** on the game's page opens the folder.
+
+Checked by running the script by hand from an unzipped copy, with an unpacked game folder. Not checked: inside RecompLauncher itself, and with a PKG through it. The logs, the button and the requirements were checked with the script's tests and the schema, not in the app.
 
 ## Controllers
 

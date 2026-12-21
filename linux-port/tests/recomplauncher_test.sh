@@ -24,6 +24,8 @@ echo "NAME ${DCP_NP_NAME:-unset}"
 [ -z "$FAKE_NINJA" ] || { echo "play-mac: unpacking 50%"; echo "[1/1] Linking CXX executable dcp_recompile"; echo "play-mac: recompiling your dump"; echo "[1/4] Building CXX object a.o"; echo "[4/4] Linking CXX executable dcp_run"; }
 [ -z "$FAKE_CACHED" ] || { echo "play-mac: generated code is up to date"; echo "[0/2] Re-checking globbed directories..."; echo "ninja: no work to do."; }
 [ -z "$FAKE_FAIL" ] || { echo "play-mac: cmake not found (brew install cmake)" >&2; exit 3; }
+[ -z "$FAKE_CRASH" ] || kill -SEGV $$
+[ -z "$FAKE_PIDFILE" ] || { echo $$ > "$FAKE_PIDFILE"; exec sleep 30; }
 exit 0
 EOF
 run() { RECOMPLAUNCHER_DATA="$data" DCP_RL_PLAYMAC="$fake" sh "$script" "$@" 2>&1; }
@@ -68,6 +70,42 @@ check "the player's launch options reach the game" 'echo "$out" | grep -qx "ARGS
 out=$(RECOMPLAUNCHER_MODE=bigpicture run --play "--game=$game" --stats)
 check "launch options keep Big Picture full screen" 'echo "$out" | grep -qx "ARGS $game --fullscreen --stats"'
 
+# Logs: RecompLauncher sends the newest .log in folders.logs with a crash report.
+logs="$data/user/logs"
+rm -rf "$logs"
+out=$(run --play "--game=$game")
+check "play writes the game's output to a log" 'grep -qx "ARGS $game" "$logs/last_run.log"'
+check "play still prints the game's output" 'echo "$out" | grep -qx "ARGS $game"'
+out=$(FAKE_FAIL=1 run --play "--game=$game"); rc=$?
+check "play keeps the game's exit code" '[ $rc -eq 3 ]'
+check "errors go to the log too" 'grep -q "cmake not found" "$logs/last_run.log"'
+out=$(FAKE_CRASH=1 run --play "--game=$game"); rc=$?
+check "a crash keeps the shell's signal code" '[ $rc -eq 139 ]'
+rm -rf "$logs"
+for n in 1 2 3 4; do RUN=$n run --play "--game=$game" >/dev/null; echo "run $n" >> "$logs/last_run.log"; done
+check "the newest run is last_run.log" 'grep -qx "run 4" "$logs/last_run.log"'
+check "the two runs before it are kept" 'grep -qx "run 3" "$logs/last_run.1.log" && grep -qx "run 2" "$logs/last_run.2.log"'
+check "older runs are dropped" '[ "$(ls "$logs" | wc -l | tr -d " ")" = 3 ]'
+rm -rf "$logs"
+(FAKE_FAIL=1 run --prepare "--game=$game" >/dev/null)  # a subshell: a variable set for a function call stays set
+check "prepare writes its own log" 'grep -q "cmake not found" "$logs/prepare.log"'
+chmod 555 "$logs"
+out=$(FAKE_FAIL=1 run --play "--game=$game"); rc=$?
+check "a log that cannot be written keeps the game's exit code" '[ $rc -eq 3 ] && echo "$out" | grep -q "cmake not found"'
+out=$(FAKE_FAIL=1 run --prepare "--game=$game"); rc=$?
+check "a log that cannot be written keeps the build's exit code" '[ $rc -eq 3 ]'
+chmod 755 "$logs"
+# Stop: RecompLauncher ends the program it started; the game must end with it.
+pidfile="$tmp/game.pid"; rm -f "$pidfile"
+RECOMPLAUNCHER_DATA="$data" DCP_RL_PLAYMAC="$fake" FAKE_PIDFILE="$pidfile" sh "$script" --play "--game=$game" >/dev/null 2>&1 &
+wrapper=$!
+n=0; while [ ! -s "$pidfile" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+gamepid=$(cat "$pidfile" 2>/dev/null)
+kill -TERM "$wrapper"; wait "$wrapper" 2>/dev/null
+n=0; while [ -n "$gamepid" ] && kill -0 "$gamepid" 2>/dev/null && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+check "stopping the program stops the game" '[ -n "$gamepid" ] && ! kill -0 "$gamepid" 2>/dev/null'
+[ -z "$gamepid" ] || kill -9 "$gamepid" 2>/dev/null
+
 # A package is unpacked once into one folder: choosing another package must not keep the old one.
 a="$tmp/a.pkg"; b="$tmp/b.pkg"; echo one > "$a"; echo another > "$b"
 unpacked="$data/cache/game/eboot.bin"
@@ -97,6 +135,7 @@ root="$(dirname "$script")/../.."
 json="$root/recomplauncher.json"
 check "recomplauncher.json names this repo" 'grep -q "\"repo\": \"Alountk/OpenCrown-MAC\"" "$json"'
 check "recomplauncher.json starts this script" 'grep -q "opencrown-rl.sh" "$json"'
+check "recomplauncher.json names the logs folder the script writes" 'grep -q "\"logs\": \[{ \"path\": \"{data}/user/logs\" }\]" "$json"'
 
 [ $fail -eq 0 ] && echo "recomplauncher: all tests passed"
 exit $fail
