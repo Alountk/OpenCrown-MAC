@@ -26,11 +26,23 @@ inline int& current() {  // 0 = English, then Row's order
     return lang;
 }
 
+inline constexpr const char* kIds[] = {"en", "fr", "es", "de", "it"};  // launcher.ini `language`, in Row's order
+
 inline void set_language(const std::string& id) {
-    static constexpr const char* kIds[] = {"en", "fr", "es", "de", "it"};
     current() = 0;
     for (int i = 0; i < 5; ++i)
         if (id == kIds[i]) current() = i;
+}
+
+// The language of a first start (no launcher.ini yet): the first of the system's preferred languages, most preferred
+// first, that the launcher has; English when none is.
+inline std::string first_start(const std::vector<std::string>& preferred) {
+    for (std::string l : preferred) {
+        for (char& c : l) c = char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        for (const char* id : kIds)
+            if (l == id) return id;
+    }
+    return "en";
 }
 
 inline const char* column(const Row& r, int lang) {

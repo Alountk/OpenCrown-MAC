@@ -4,6 +4,10 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## Unreleased
+
+- **The first start speaks your Mac's language.** With no settings yet, the launcher and the game start in the first of the Mac's preferred languages that they have (English, French, Spanish, German, Italian), and in English otherwise. A language already chosen is kept. Checked by hand on a Mac set to Spanish: an empty profile opens the launcher in Spanish and saves it; a saved English stays English. The other fallbacks (a later preferred language, none supported) are covered by unit tests only, and the game's language on a first start was not checked by hand.
+
 ## 1.4-mac.3
 
 - **The launcher speaks the game's languages.** The Language selector moved from Settings > Display to the Game page, and now also changes the launcher itself (English, French, Spanish, German, Italian), at once. The game still changes the next time it starts. Low-level error details, the Custom Sprite editor and the release notes stay in English.

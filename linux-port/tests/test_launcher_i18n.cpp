@@ -76,6 +76,13 @@ int main() {
     i18n::set_language("xx");  // unknown: English
     eq(i18n::format("Close"), "Close");
 
+    // First start: the first of the system's preferred languages the launcher has, else English.
+    eq(i18n::first_start({"es", "en"}), "es");
+    eq(i18n::first_start({"ca", "ES", "en"}), "es");  // Catalan first: Spanish next (case ignored)
+    eq(i18n::first_start({"ja", "en", "fr"}), "en");  // English counts: it comes before French
+    eq(i18n::first_start({"pt", "ru"}), "en");
+    eq(i18n::first_start({}), "en");  // the system gave no list
+
     i18n::set_language("es");
     eq(i18n::text("Ready to play."), "Listo para jugar.");
     eq(i18n::text("/Users/someone/Game"), "/Users/someone/Game");
