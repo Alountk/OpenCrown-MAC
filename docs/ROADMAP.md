@@ -69,6 +69,7 @@ Tick a box only after the outcome was observed.
 - [x] Language selector on the Game page, which also changes the launcher's own text (en, fr, es, de, it); released as 1.4-mac.3
 - [x] First start in the Mac's own language when the launcher has it (English otherwise); a language already chosen is kept. Launcher checked by hand on a Mac set to Spanish (new profile, and a saved English kept); the game's first-start language not checked by hand. Not released yet
 - [ ] Online test with two clients on 1.4-mac.1: separate cameras, Customize and transmog
+- [x] Listed on RecompLauncher as `opencrown-mac`; the README badge links to its page
 - [ ] Recomp Achievements (RecompLauncher): implement the `sceNpTrophy*` calls (today logged as UNIMPL) so each trophy unlock fires a named event through the [library](https://github.com/elripalda/RecompAchievements) (macOS build not checked on Apple Silicon yet), and agree the list with the RecompLauncher team, which reviews it before it goes live
 - [ ] Cloud saves (OneDrive, Google Drive, iCloud Drive, ...). First check that pointing the launcher's Save Folder at a folder the provider's desktop client syncs works (not tried), and decide what happens when two Macs change the save before it syncs; direct integration with each provider's API only if that is not enough
 - [ ] Gitea remote (parked)
