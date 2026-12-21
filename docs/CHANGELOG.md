@@ -4,6 +4,10 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## Unreleased
+
+- **RecompLauncher: logs with crash reports, and the requirements on the game's page.** Under RecompLauncher the game's output now also goes to `recompdata/user/logs/last_run.log` (the two runs before it are kept) and the build's to `prepare.log`, so a crash report carries the log; an **Open Logs Folder** button opens them. The game's page lists what the build needs (Apple Silicon, the Xcode command line tools, cmake, about 6 GB to unpack a PKG). Checked with the script's tests and RecompLauncher's schema; not checked inside RecompLauncher itself.
+
 ## 1.4-mac.4
 
 - The README's RecompLauncher badge links to OpenCrown's page there (`recomplauncher.com/game/opencrown-mac`) now that it is listed.

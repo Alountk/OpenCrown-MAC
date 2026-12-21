@@ -36,7 +36,17 @@ export DCP_WORK_DIR="$data/cache/build"
 export DCP_GAME_DIR="$data/cache/game"
 export DCP_SAVE_ROOT="$data/saves"
 export DCP_USER_DIR="$data/user"
-mkdir -p "$DCP_WORK_DIR" "$DCP_SAVE_ROOT" "$DCP_USER_DIR"
+logs="$DCP_USER_DIR/logs"  # folders.logs in recomplauncher.json: the newest .log there goes with a crash report
+mkdir -p "$DCP_WORK_DIR" "$DCP_SAVE_ROOT" "$logs"
+
+# <name>.log is the newest run; the two before it stay as <name>.1.log and <name>.2.log.
+keep_logs() {
+  rm -f "$logs/$1.2.log"
+  [ ! -f "$logs/$1.1.log" ] || mv "$logs/$1.1.log" "$logs/$1.2.log"
+  [ ! -f "$logs/$1.log" ] || mv "$logs/$1.log" "$logs/$1.1.log"
+}
+status=$(mktemp "${TMPDIR:-/tmp}/dcp_rl_XXXXXX")
+trap 'rm -f "$status"' EXIT
 
 # Online, as the OpenCrown launcher sets it up: its public lobby and a random player name (else the game would look for a
 # lobby on this Mac and show the macOS login name). DCP_LOBBY / DCP_NP_NAME in the launch options still win.
@@ -58,14 +68,17 @@ case "$game" in
     fi ;;
 esac
 
+# The game's output goes to the launcher and to logs/last_run.log; its exit code (128 + signal after a crash) is kept.
 if [ "$mode" = play ]; then
-  if [ "${RECOMPLAUNCHER_MODE:-}" = bigpicture ]; then exec sh "$playmac" "$game" --fullscreen "$@"; fi
-  exec sh "$playmac" "$game" "$@"
+  if [ "${RECOMPLAUNCHER_MODE:-}" = bigpicture ]; then set -- --fullscreen "$@"; fi
+  keep_logs last_run
+  { rc=0; sh "$playmac" "$game" "$@" 2>&1 || rc=$?; echo "$rc" > "$status"; } | tee "$logs/last_run.log"
+  exit "$(cat "$status")"
 fi
 
 # Turn play-mac's output into "progress <0..1> <text>" lines; everything else passes through, so a failure ends on its reason.
-status=$(mktemp "${TMPDIR:-/tmp}/dcp_rl_XXXXXX")
-trap 'rm -f "$status"' EXIT
+keep_logs prepare
+{
 echo "progress 0.01 Preparing"
 { rc=0; DCP_PLAY_BUILD_ONLY=1 sh "$playmac" "$game" 2>&1 || rc=$?; echo "$rc" > "$status"; } | awk '
   /^play-mac: unpacking [0-9]+%/ { p = $3 + 0; printf "progress %.2f Unpacking your package\n", p * 0.004; fflush(); next }
@@ -76,6 +89,7 @@ echo "progress 0.01 Preparing"
   { print; fflush() }
   END { if (cached && !built) print "progress 1 Already built" }
 '
+} | tee "$logs/prepare.log"
 rc=$(cat "$status")
 [ "$rc" = 0 ] || exit "$rc"
 echo "progress 1 Ready"
