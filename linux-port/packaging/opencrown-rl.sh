@@ -39,14 +39,15 @@ export DCP_USER_DIR="$data/user"
 logs="$DCP_USER_DIR/logs"  # folders.logs in recomplauncher.json: the newest .log there goes with a crash report
 mkdir -p "$DCP_WORK_DIR" "$DCP_SAVE_ROOT" "$logs"
 
-# <name>.log is the newest run; the two before it stay as <name>.1.log and <name>.2.log.
+# <name>.log is the newest run; the two before it stay as <name>.1.log and <name>.2.log. Logs never stop the game: a
+# folder that cannot be written only loses them.
 keep_logs() {
-  rm -f "$logs/$1.2.log"
-  [ ! -f "$logs/$1.1.log" ] || mv "$logs/$1.1.log" "$logs/$1.2.log"
-  [ ! -f "$logs/$1.log" ] || mv "$logs/$1.log" "$logs/$1.1.log"
+  rm -f "$logs/$1.2.log" 2>/dev/null || true
+  [ ! -f "$logs/$1.1.log" ] || mv "$logs/$1.1.log" "$logs/$1.2.log" 2>/dev/null || true
+  [ ! -f "$logs/$1.log" ] || mv "$logs/$1.log" "$logs/$1.1.log" 2>/dev/null || true
 }
 status=$(mktemp "${TMPDIR:-/tmp}/dcp_rl_XXXXXX")
-trap 'rm -f "$status"' EXIT
+trap 'rm -f "$status" "$status.pipe"' EXIT
 
 # Online, as the OpenCrown launcher sets it up: its public lobby and a random player name (else the game would look for a
 # lobby on this Mac and show the macOS login name). DCP_LOBBY / DCP_NP_NAME in the launch options still win.
@@ -68,12 +69,26 @@ case "$game" in
     fi ;;
 esac
 
-# The game's output goes to the launcher and to logs/last_run.log; its exit code (128 + signal after a crash) is kept.
+# The game's output goes to the launcher and to logs/last_run.log. The game runs as our child, its output through a pipe
+# to tee, so that a Stop (SIGTERM to this script) reaches it and its exit code (128 + signal after a crash) is ours,
+# whether or not the log could be written.
 if [ "$mode" = play ]; then
   if [ "${RECOMPLAUNCHER_MODE:-}" = bigpicture ]; then set -- --fullscreen "$@"; fi
   keep_logs last_run
-  { rc=0; sh "$playmac" "$game" "$@" 2>&1 || rc=$?; echo "$rc" > "$status"; } | tee "$logs/last_run.log"
-  exit "$(cat "$status")"
+  mkfifo "$status.pipe"
+  tee "$logs/last_run.log" < "$status.pipe" &
+  tee_pid=$!
+  # Set before the game starts, so that a Stop that comes early is not lost.
+  game_pid="" stop=0
+  trap 'stop=1; [ -z "$game_pid" ] || kill -TERM "$game_pid" 2>/dev/null || true' TERM INT HUP
+  sh "$playmac" "$game" "$@" > "$status.pipe" 2>&1 &
+  game_pid=$!  # play-mac.sh execs dcp_run: this is the game
+  [ "$stop" = 0 ] || kill -TERM "$game_pid" 2>/dev/null || true
+  rc=0; wait "$game_pid" || rc=$?
+  # A Stop ends the wait early: wait again for the game's own exit code.
+  while kill -0 "$game_pid" 2>/dev/null; do rc=0; wait "$game_pid" || rc=$?; done
+  wait "$tee_pid" || true
+  exit "$rc"
 fi
 
 # Turn play-mac's output into "progress <0..1> <text>" lines; everything else passes through, so a failure ends on its reason.
@@ -89,7 +104,7 @@ echo "progress 0.01 Preparing"
   { print; fflush() }
   END { if (cached && !built) print "progress 1 Already built" }
 '
-} | tee "$logs/prepare.log"
+} | tee "$logs/prepare.log" || true  # the build's result is in $status, whether or not the log could be written
 rc=$(cat "$status")
 [ "$rc" = 0 ] || exit "$rc"
 echo "progress 1 Ready"

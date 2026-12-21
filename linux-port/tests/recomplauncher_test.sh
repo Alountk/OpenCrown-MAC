@@ -25,6 +25,7 @@ echo "NAME ${DCP_NP_NAME:-unset}"
 [ -z "$FAKE_CACHED" ] || { echo "play-mac: generated code is up to date"; echo "[0/2] Re-checking globbed directories..."; echo "ninja: no work to do."; }
 [ -z "$FAKE_FAIL" ] || { echo "play-mac: cmake not found (brew install cmake)" >&2; exit 3; }
 [ -z "$FAKE_CRASH" ] || kill -SEGV $$
+[ -z "$FAKE_PIDFILE" ] || { echo $$ > "$FAKE_PIDFILE"; exec sleep 30; }
 exit 0
 EOF
 run() { RECOMPLAUNCHER_DATA="$data" DCP_RL_PLAYMAC="$fake" sh "$script" "$@" 2>&1; }
@@ -86,8 +87,24 @@ check "the newest run is last_run.log" 'grep -qx "run 4" "$logs/last_run.log"'
 check "the two runs before it are kept" 'grep -qx "run 3" "$logs/last_run.1.log" && grep -qx "run 2" "$logs/last_run.2.log"'
 check "older runs are dropped" '[ "$(ls "$logs" | wc -l | tr -d " ")" = 3 ]'
 rm -rf "$logs"
-FAKE_FAIL=1 run --prepare "--game=$game" >/dev/null
+(FAKE_FAIL=1 run --prepare "--game=$game" >/dev/null)  # a subshell: a variable set for a function call stays set
 check "prepare writes its own log" 'grep -q "cmake not found" "$logs/prepare.log"'
+chmod 555 "$logs"
+out=$(FAKE_FAIL=1 run --play "--game=$game"); rc=$?
+check "a log that cannot be written keeps the game's exit code" '[ $rc -eq 3 ] && echo "$out" | grep -q "cmake not found"'
+out=$(FAKE_FAIL=1 run --prepare "--game=$game"); rc=$?
+check "a log that cannot be written keeps the build's exit code" '[ $rc -eq 3 ]'
+chmod 755 "$logs"
+# Stop: RecompLauncher ends the program it started; the game must end with it.
+pidfile="$tmp/game.pid"; rm -f "$pidfile"
+RECOMPLAUNCHER_DATA="$data" DCP_RL_PLAYMAC="$fake" FAKE_PIDFILE="$pidfile" sh "$script" --play "--game=$game" >/dev/null 2>&1 &
+wrapper=$!
+n=0; while [ ! -s "$pidfile" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+gamepid=$(cat "$pidfile" 2>/dev/null)
+kill -TERM "$wrapper"; wait "$wrapper" 2>/dev/null
+n=0; while [ -n "$gamepid" ] && kill -0 "$gamepid" 2>/dev/null && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+check "stopping the program stops the game" '[ -n "$gamepid" ] && ! kill -0 "$gamepid" 2>/dev/null'
+[ -z "$gamepid" ] || kill -9 "$gamepid" 2>/dev/null
 
 # A package is unpacked once into one folder: choosing another package must not keep the old one.
 a="$tmp/a.pkg"; b="$tmp/b.pkg"; echo one > "$a"; echo another > "$b"
