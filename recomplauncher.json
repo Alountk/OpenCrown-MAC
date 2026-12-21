@@ -20,5 +20,18 @@
     "program": ["opencrown-rl.sh"],
     "args": ["--play", "--game={input:game}"]
   },
-  "saves": ["{data}/saves", "{data}/user"]
+  "saves": ["{data}/saves", "{data}/user"],
+  "folders": {
+    "logs": [{ "path": "{data}/user/logs" }]
+  },
+  "actions": [{ "id": "logs", "label": "Open Logs Folder", "help": "The last three runs, and the last build.", "open": "logs" }],
+  "system": {
+    "macos": {
+      "minimum": {
+        "os": "macOS on a Mac with Apple Silicon",
+        "storage": "About 6 GB to unpack a PKG, plus the build"
+      }
+    },
+    "notes": "Needs the Xcode command line tools (xcode-select --install) and cmake (brew install cmake). The first Play recompiles your copy and builds the game on your Mac: it downloads the build's dependencies and takes a while."
+  }
 }
