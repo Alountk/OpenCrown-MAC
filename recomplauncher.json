@@ -102,7 +102,7 @@
   "system": {
     "macos": {
       "minimum": {
-        "os": "macOS on a Mac with Apple Silicon",
+        "os": "macOS 14 or later on a Mac with Apple Silicon",
         "storage": "About 6 GB to unpack a PKG, plus the build"
       }
     },

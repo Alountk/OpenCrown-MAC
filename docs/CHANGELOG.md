@@ -6,6 +6,8 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
 
 ## Unreleased
 
+- **Runs on macOS 14 (Sonoma) or later.** The app's programs were built for the Mac that made the release (1.4-mac.5 needed macOS 27.2) and now target macOS 14; the app also says so to macOS (`LSMinimumSystemVersion`). The game itself is still built on your Mac at the first Play. Only checked on macOS 27: the programs build for 14 with no availability warnings, but no older Mac has run them.
+- **The package unpacker no longer needs OpenSSL.** `dcp_pkg` now uses Mbed TLS, which the build already downloads, instead of Homebrew's OpenSSL. That OpenSSL was built for the newest macOS only, and the first Play asked for it too: on a Mac with only the Xcode command line tools and cmake, setting up the build failed. New tests check its hashes, AES and RSA against published vectors. Not checked with a real PKG.
 - **RecompLauncher: `name` in `recomplauncher.json`.** A build added by hand from a folder (Developer tools) now shows as OpenCrown; RecompLauncher's own check asked for it.
 
 ## 1.4-mac.5

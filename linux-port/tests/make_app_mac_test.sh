@@ -9,6 +9,8 @@ trap 'rm -rf "$tmp"' EXIT
 out=$(DCP_APP_DRY=1 "$script" "$tmp/out" 2>&1); rc=$?
 check "dry run succeeds" '[ $rc -eq 0 ]'
 check "builds the launcher as an arm64 DCP_RECOMPILED release" 'echo "$out" | grep "^+ cmake -S" | grep -q "DCP_RECOMPILED=ON" && echo "$out" | grep "^+ cmake -S" | grep -q "CMAKE_OSX_ARCHITECTURES=arm64" && echo "$out" | grep -q "^+ cmake --build .* --target opencrown_launcher"'
+check "builds for macOS 14 or later, not for the build Mac's own version" 'echo "$out" | grep "^+ cmake -S" | grep -q "CMAKE_OSX_DEPLOYMENT_TARGET=14.0"'
+check "the Info.plist states the same minimum macOS" 'grep -q "<key>LSMinimumSystemVersion</key><string>\$min_macos</string>" "$script" && grep -q "^min_macos=14.0" "$script"'
 check "puts the package unpacker next to the launcher" 'echo "$out" | grep -q "dcp_pkg .*OpenCrown.app/Contents/MacOS/dcp_pkg"'
 check "puts the launcher in Contents/MacOS" 'echo "$out" | grep -q "opencrown-launcher .*OpenCrown.app/Contents/MacOS"'
 check "copies the source tree into Contents/Resources/linux-port" 'echo "$out" | grep -q "Contents/Resources/linux-port"'

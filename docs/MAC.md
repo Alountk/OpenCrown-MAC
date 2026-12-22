@@ -13,7 +13,7 @@ Progress and open items are tracked in [ROADMAP.md](ROADMAP.md).
 
 ## Requirements
 
-- A Mac with Apple Silicon and macOS with the Xcode command line tools (`xcode-select --install`)
+- A Mac with Apple Silicon and macOS 14 (Sonoma) or later, with the Xcode command line tools (`xcode-select --install`)
 - `cmake` (and `ninja`, used when installed)
 - Your own dump, as described above
 
@@ -37,7 +37,7 @@ and renamed only when complete, so a cancelled run leaves no half install. Only 
 are refused. `dcp_pkg info <file.pkg>` lists what is inside. Unpacked, the game files match a hand-made dump (checked: the eboot, the
 modules and both CPK files are identical; a few `sce_sys` metadata files differ and nothing reads them).
 
-In the launcher, the Game page has "Use a PKG instead..."; with a package chosen, an "Unpack the game into" field appears (empty = the default folder) and the first Play shows the unpacking as its first step with a percentage. The app ships `dcp_pkg` next to the launcher; from a source tree `play-mac.sh` builds it once, which needs OpenSSL's static `libcrypto` (`brew install openssl`).
+In the launcher, the Game page has "Use a PKG instead..."; with a package chosen, an "Unpack the game into" field appears (empty = the default folder) and the first Play shows the unpacking as its first step with a percentage. The app ships `dcp_pkg` next to the launcher; from a source tree `play-mac.sh` builds it once (its crypto is Mbed TLS, built with it; no OpenSSL needed).
 
 `dcp_pkg` is GPL-2.0-or-later code (from shadPS4) and runs as its own process; see `linux-port/tools/dcp_pkg/README.md` and `NOTICE.md`.
 
@@ -64,7 +64,7 @@ cd linux-port
 sh packaging/make-app-mac.sh          # writes linux-port/dist/OpenCrown.app and OpenCrown-<version>-mac.<n>.dmg
 ```
 
-The app is the launcher plus a copy of the source tree. Play works as above: the first run recompiles your dump and builds the game on your Mac, so it needs `cmake` and the Xcode command line tools too. The `.dmg` holds the app and a link to Applications: open it and drag the app across. The app is signed ad hoc, not notarized (that needs a paid Apple Developer account, which this free project does not use): the first time, right click it and choose **Open**. Its icon is `linux-port/packaging/AppIcon.png`, made from the project logo (with its own background) by `make-icon.py`. No game files are inside it.
+The app is the launcher plus a copy of the source tree. Play works as above: the first run recompiles your dump and builds the game on your Mac, so it needs `cmake` and the Xcode command line tools too. The `.dmg` holds the app and a link to Applications: open it and drag the app across. The app is signed ad hoc, not notarized (that needs a paid Apple Developer account, which this free project does not use): the first time, macOS blocks it: on macOS 14, right click it and choose **Open**; on macOS 15 and later, open System Settings > Privacy & Security and click **Open Anyway**. Its icon is `linux-port/packaging/AppIcon.png`, made from the project logo (with its own background) by `make-icon.py`. No game files are inside it.
 
 ## RecompLauncher
 

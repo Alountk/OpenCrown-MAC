@@ -1,5 +1,5 @@
-// The hashes and ciphers the launcher needs: CNG on Windows (crypto_win.cpp), OpenSSL's libcrypto elsewhere
-// (crypto_openssl.cpp). Every function returns false on failure.
+// The hashes and ciphers the unpacker needs, on Mbed TLS (crypto_mbedtls.cpp; tests/test_dcp_pkg_crypto.cpp checks them
+// against published vectors). Every function returns false on failure.
 #pragma once
 
 #include <cstddef>

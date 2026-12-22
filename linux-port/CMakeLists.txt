@@ -76,16 +76,6 @@ foreach(tool dcp_cpk dcp_tex dcp_audio dcp_sprite)
   target_link_libraries(${tool} PRIVATE dcp_formats)
 endforeach()
 
-# dcp_pkg: unpacks the player's own fake PKG (macOS only for now). GPL-2.0-or-later code, kept in its own program and never
-# linked into another target (tools/dcp_pkg/README.md). libcrypto is linked statically so the app needs no OpenSSL installed.
-if(APPLE)
-  set(OPENSSL_USE_STATIC_LIBS ON)
-  find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-  find_package(ZLIB REQUIRED)
-  add_executable(dcp_pkg tools/dcp_pkg/main.cpp tools/dcp_pkg/pkg_extract.cpp tools/dcp_pkg/crypto_openssl.cpp)
-  target_link_libraries(dcp_pkg PRIVATE OpenSSL::Crypto ZLIB::ZLIB)
-endif()
-
 # Loader: maps the user's eboot into this process, relocates, binds imports to shims / module exports / stubs.
 add_library(dcp_loader STATIC src/loader/nid.cpp src/loader/elf.cpp src/loader/hle.cpp)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i.86" OR CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
@@ -138,6 +128,15 @@ target_compile_options(freetype PRIVATE -w)  # third-party
 foreach(t mbedtls mbedx509 mbedcrypto)
   target_compile_options(${t} PRIVATE -w)  # third-party
 endforeach()
+
+# dcp_pkg: unpacks the player's own fake PKG (macOS only for now). GPL-2.0-or-later code, kept in its own program and never
+# linked into another target (tools/dcp_pkg/README.md). Its crypto is Mbed TLS (used under its GPL-2.0-or-later option),
+# built here with the rest, so it needs no OpenSSL and follows CMAKE_OSX_DEPLOYMENT_TARGET.
+if(APPLE)
+  find_package(ZLIB REQUIRED)
+  add_executable(dcp_pkg tools/dcp_pkg/main.cpp tools/dcp_pkg/pkg_extract.cpp tools/dcp_pkg/crypto_mbedtls.cpp)
+  target_link_libraries(dcp_pkg PRIVATE mbedcrypto ZLIB::ZLIB)
+endif()
 
 # Guest texture write tracking (render/texwatch.h): used by the file shim (dcp_hle) and the GL texture cache (dcp_render).
 add_library(dcp_texwatch STATIC src/render/texwatch.cpp)
@@ -340,6 +339,11 @@ add_test(NAME lobby COMMAND test_lobby)
 add_executable(test_saulob_dialect tests/test_saulob_dialect.cpp)  # shared-lobby translation tables + crypto vectors
 target_link_libraries(test_saulob_dialect PRIVATE dcp_net)
 add_test(NAME saulob_dialect COMMAND test_saulob_dialect)
+if(APPLE)
+  add_executable(test_dcp_pkg_crypto tests/test_dcp_pkg_crypto.cpp tools/dcp_pkg/crypto_mbedtls.cpp)  # GPL like dcp_pkg; vectors only
+  target_link_libraries(test_dcp_pkg_crypto PRIVATE mbedcrypto)
+  add_test(NAME dcp_pkg_crypto COMMAND test_dcp_pkg_crypto)
+endif()
 add_executable(test_touch tests/test_touch.cpp)  # touch screen / Steam Deck input logic (header only)
 add_test(NAME touch COMMAND test_touch)
 add_executable(test_quit_combo tests/test_quit_combo.cpp)  # gamepad quit combo (header only)
