@@ -33,7 +33,7 @@ case "$arg" in
     if [ ! -f "$install/eboot.bin" ] || [ ! -f "$install/sce_module/libc.prx" ]; then
       echo "play-mac: unpacking $arg into $install (once; about 6 GB)"
       if [ "$dry" != 1 ]; then
-        # In the app it ships next to the launcher; from a source tree it is built once (needs OpenSSL's static libcrypto, e.g. brew install openssl).
+        # In the app it ships next to the launcher; from a source tree it is built once (its crypto, Mbed TLS, is built with it).
         pkgtool=${DCP_PKG_TOOL:-$here/../../MacOS/dcp_pkg}
         [ -x "$pkgtool" ] || pkgtool=$work/tools/dcp_pkg
         if [ ! -x "$pkgtool" ]; then

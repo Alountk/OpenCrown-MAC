@@ -4,7 +4,8 @@
 #   sh packaging/make-app-mac.sh [output folder]      (default: dist/ next to this folder); the icon is packaging/AppIcon.png
 # It also writes OpenCrown-<version>-mac.<n>.dmg (the app and a link to Applications) and, for RecompLauncher,
 # OpenCrown-<version>-mac.<n>-macos-arm64.zip in the same folder. Attach both to the release.
-# The app is signed ad hoc, not notarized: the first time, open it with right click > Open. It still needs cmake and the Xcode command line
+# The app is signed ad hoc, not notarized: the first time, open it with right click > Open (macOS 14) or Privacy & Security > Open
+# Anyway (macOS 15 and later). It runs on macOS 14 or later (min_macos below). It still needs cmake and the Xcode command line
 # tools on the Mac (play-mac.sh checks and says so). DCP_APP_DRY=1 prints the commands without running them (tests/make_app_mac_test.sh).
 set -eu
 
@@ -27,15 +28,18 @@ version=$(sed -n 's/^set(OPENCROWN_VERSION "\(.*\)").*/\1/p' "$here/CMakeLists.t
 revision=$(sed -n 's/^set(OPENCROWN_MAC_REVISION "\(.*\)").*/\1/p' "$here/CMakeLists.txt" | head -1)
 [ -n "$revision" ] || die "cannot read OPENCROWN_MAC_REVISION from CMakeLists.txt"
 label="$version-mac.$revision"
+# The oldest macOS the shipped programs run on. Without it they would need the build Mac's own version. The game itself is
+# built on the player's Mac at the first Play, for that Mac.
+min_macos=14.0
 app="$out/OpenCrown.app"
 
-run cmake -S "$here" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DDCP_RECOMPILED=ON
+run cmake -S "$here" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$min_macos" -DDCP_RECOMPILED=ON
 run cmake --build "$build" --target opencrown_launcher dcp_pkg custom_sprite -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 
 run rm -rf "$app"
 run mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/linux-port"
 run cp "$build/opencrown-launcher" "$app/Contents/MacOS/opencrown-launcher"
-# The package unpacker (GPL, its own program, libcrypto linked statically): play-mac.sh runs it when the player gives a .pkg.
+# The package unpacker (GPL, its own program, Mbed TLS linked statically): play-mac.sh runs it when the player gives a .pkg.
 run cp "$build/dcp_pkg" "$app/Contents/MacOS/dcp_pkg"
 # The Custom Sprite editor: the launcher starts it from its own folder.
 run cp "$build/custom-sprite" "$app/Contents/MacOS/custom-sprite"
@@ -70,6 +74,7 @@ if [ "$dry" != 1 ]; then
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$label</string>
   <key>CFBundleVersion</key><string>$version.$revision</string>
+  <key>LSMinimumSystemVersion</key><string>$min_macos</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
