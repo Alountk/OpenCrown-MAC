@@ -4,6 +4,10 @@ Versions are `<upstream version>-mac.<n>`, for example `1.1-mac.1`: the upstream
 
 This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Nezara, used with the author's permission. The loader, HLE, renderer, audio, input and online play are theirs.
 
+## Unreleased
+
+- **RecompLauncher: `name` in `recomplauncher.json`.** A build added by hand from a folder (Developer tools) now shows as OpenCrown; RecompLauncher's own check asked for it.
+
 ## 1.4-mac.5
 
 - **RecompLauncher: OpenCrown's settings on the game's page.** RecompLauncher starts the game without OpenCrown's launcher, so its settings are now on the game's page there: language (the Mac's by default), display, window size, 4K rendering, render resolution, VSync, FSR, sharpening, renderer, allies that cook and their pace, vibration, the confirm button, server, separate cameras, room chat and UPnP. The player name and a server of your own stay out (RecompLauncher has no text fields). Checked with the script's tests and `dcp_run --dry` for the options it gets; not checked inside RecompLauncher itself.
