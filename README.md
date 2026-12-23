@@ -32,7 +32,7 @@
 </p>
 
 > [!NOTE]
-> **macOS fork.** This repository is a fork of OpenCrown PC that runs the game natively on **Apple Silicon**, with a Mac-aware launcher and PlayStation / Xbox controller support. See **[docs/MAC.md](docs/MAC.md)**. The rest of this README is upstream's.
+> **macOS fork.** This repository is a fork of OpenCrown PC that runs the game natively on **Apple Silicon**, with a Mac-aware launcher and PlayStation / Xbox controller support. Install with Homebrew (`brew install --cask alountk/tap/opencrown`) or from [Releases](https://github.com/Alountk/OpenCrown-MAC/releases/latest). See **[docs/MAC.md](docs/MAC.md)**. The rest of this README is upstream's.
 
 ---
 

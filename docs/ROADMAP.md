@@ -74,6 +74,7 @@ Tick a box only after the outcome was observed.
 - [x] RecompLauncher: the launcher's settings on the game's page (`settings`: language, display, 4K, render resolution, VSync, FSR, sharpening, renderer, ally cooking, vibration, confirm button, server, cameras, chat, UPnP), since RecompLauncher starts the game without OpenCrown's launcher. Checked with the script's tests and `dcp_run --dry`; not checked inside RecompLauncher itself. Released as 1.4-mac.5
 - [x] RecompLauncher: `name` in `recomplauncher.json` (its file check warned about it). Released as 1.4-mac.6
 - [x] Runs on macOS 14 or later (was the release Mac's own version); `dcp_pkg` on Mbed TLS instead of OpenSSL. Released as 1.4-mac.6
+- [x] Homebrew: own tap `alountk/tap` with the `opencrown` cask. Live since 2026-12-23
 - [ ] Recomp Achievements (RecompLauncher): implement the `sceNpTrophy*` calls (today logged as UNIMPL) so each trophy unlock fires a named event through the [library](https://github.com/elripalda/RecompAchievements) (macOS build not checked on Apple Silicon yet), and agree the list with the RecompLauncher team, which reviews it before it goes live
 - [ ] Cloud saves (OneDrive, Google Drive, iCloud Drive, ...). First check that pointing the launcher's Save Folder at a folder the provider's desktop client syncs works (not tried), and decide what happens when two Macs change the save before it syncs; direct integration with each provider's API only if that is not enough
 - [ ] Gitea remote (parked)
