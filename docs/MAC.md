@@ -66,7 +66,7 @@ sh packaging/make-app-mac.sh          # writes linux-port/dist/OpenCrown.app and
 
 The app is the launcher plus a copy of the source tree. Play works as above: the first run recompiles your dump and builds the game on your Mac, so it needs `cmake` and the Xcode command line tools too. The `.dmg` holds the app and a link to Applications: open it and drag the app across. The app is signed ad hoc, not notarized (that needs a paid Apple Developer account, which this free project does not use): the first time, macOS blocks it: on macOS 14, right click it and choose **Open**; on macOS 15 and later, open System Settings > Privacy & Security and click **Open Anyway**. Its icon is `linux-port/packaging/AppIcon.png`, made from the project logo (with its own background) by `make-icon.py`. No game files are inside it.
 
-With Homebrew: `brew install --cask alountk/tap/opencrown` ([the tap](https://github.com/Alountk/homebrew-tap)). It also installs `cmake`; the first open is blocked the same way. The launcher's Update page keeps working, and `brew uninstall` leaves your game files, saves and settings.
+With Homebrew: `brew install --cask alountk/tap/opencrown` ([the tap](https://github.com/Alountk/homebrew-tap)). It also installs `cmake`; the first open is blocked the same way. The launcher's Update page has not been tried from `/Applications`, where Homebrew puts the app (see above). `brew uninstall` leaves your game files, saves and settings.
 
 ## RecompLauncher
 
