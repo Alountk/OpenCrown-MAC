@@ -108,9 +108,7 @@ std::map<std::string, std::vector<Bind>> parse(const std::string& text, const st
             continue;
         }
         if (int slot; pa::is_player_key(action, &slot)) {
-#ifndef __APPLE__  // macOS keeps every player on Auto: the game numbers players in the order they join
             g_players[slot] = pa::parse_choice(trim(line.substr(eq + 1)));
-#endif
             continue;
         }
         auto& v = out[action];

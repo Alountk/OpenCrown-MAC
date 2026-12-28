@@ -2723,8 +2723,7 @@ int main(int argc, char** argv) {
                     }
                     ImGui::EndTable();
                 }
-                // Not on macOS: the game numbers players in the order they join, so choosing "player 4" does not make one.
-                if (!kMac && player_pads.draw(ctl.players, user + "/gamepad_mappings.txt", game.proc != 0, scale, kDim, kGood, kWarn)) {
+                if (player_pads.draw(ctl.players, user + "/gamepad_mappings.txt", game.proc != 0, scale, kDim, kGood, kWarn)) {
                     Controls file = load_controls(input_path);  // kept at once; changed keys wait for Save or PLAY
                     std::copy(ctl.players, ctl.players + dcp::padassign::kPlayers, file.players);
                     const bool ok = save_controls(input_path, file);
