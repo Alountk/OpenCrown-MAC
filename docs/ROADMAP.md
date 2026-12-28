@@ -74,7 +74,7 @@ Tick a box only after the outcome was observed.
 - [x] RecompLauncher: the launcher's settings on the game's page (`settings`: language, display, 4K, render resolution, VSync, FSR, sharpening, renderer, ally cooking, vibration, confirm button, server, cameras, chat, UPnP), since RecompLauncher starts the game without OpenCrown's launcher. Checked with the script's tests and `dcp_run --dry`; not checked inside RecompLauncher itself. Released as 1.4-mac.5
 - [x] RecompLauncher: `name` in `recomplauncher.json` (its file check warned about it). Released as 1.4-mac.6
 - [x] Runs on macOS 14 or later (was the release Mac's own version); `dcp_pkg` on Mbed TLS instead of OpenSSL. Released as 1.4-mac.6
-- [x] Merged upstream 1.4.1 (2026-12-28): separate-camera and Ancient Dragon fixes (arm64 site hook), online relay; Player controllers selector; macOS keeps its own audio pacing. The relay is unit tested only. Not released yet
+- [x] Merged upstream 1.4.1 (2026-12-28): separate-camera and Ancient Dragon fixes (arm64 site hook), online relay; Player controllers selector; macOS keeps its own audio pacing. The relay is unit tested only. Released as 1.4.1-mac.1
 - [ ] 1.4.1 by hand: Ancient Dragon camera online, Player controllers with physical pads (two clients on one Mac and sound checked in short sessions, 2026-12-28)
 - [x] Homebrew: own tap `alountk/tap` with the `opencrown` cask. Live since 2026-12-23
 - [ ] Recomp Achievements (RecompLauncher): implement the `sceNpTrophy*` calls (today logged as UNIMPL) so each trophy unlock fires a named event through the [library](https://github.com/elripalda/RecompAchievements) (macOS build not checked on Apple Silicon yet), and agree the list with the RecompLauncher team, which reviews it before it goes live
