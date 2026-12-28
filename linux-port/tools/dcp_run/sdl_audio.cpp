@@ -46,7 +46,9 @@ public:
     void open(int port, int channels, int) override { ch_[port] = channels; }
     void close(int port) override { ch_[port] = 0; }
     void submit(int count, const int* ports, const float* const* data, int frames) override {
+#ifndef __APPLE__
         if (!prio_) prio_ = true, SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);  // the game's mixer thread
+#endif
         mix_.assign(size_t(frames) * 2, 0.0f);
         for (int i = 0; i < count; ++i) {
             if (!data[i]) continue;
@@ -203,7 +205,6 @@ private:
     bool log_ = std::getenv("DCP_AUDIO_LOG") != nullptr;
     bool tone_ = std::getenv("DCP_AUDIO_TONE") != nullptr;
     FILE* raw_ = std::getenv("DCP_AUDIO_RAW") ? std::fopen(std::getenv("DCP_AUDIO_RAW"), "wb") : nullptr;
-    bool prio_ = false;
     uint64_t tone_pos_ = 0;
     int silent_ = kHoleFrames + 1;  // frames of exact silence up to the end of the last batch
     int n_ = 0, put_ = 0, dry_ = 0, qmin_ = 0, qmax_ = 0, gaps_ = 0, holes_ = 0, zeros_ = 0, clipped_ = 0, bad_secs_ = 0;
@@ -211,6 +212,8 @@ private:
     uint64_t t0_ = 0, wait_ = 0, late_ = 0, start_ = 0, last_bad_log_ = 0, last_put_ = 0, next_ = 0, left_at_ = 0;
 #ifdef __APPLE__
     bool primed_ = false;
+#else
+    bool prio_ = false;
 #endif
     int ch_[8] = {};
     std::vector<float> mix_, pad_;
@@ -248,7 +251,9 @@ bool install_sdl_audio() {
         std::fprintf(stderr, "audio: device %s, %d Hz, %d ch, format 0x%x, %d sample frames per buffer\n",
                      SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(s)), dev.freq, dev.channels, unsigned(dev.format),
                      dev_frames);
-    dev_frames = device_frames(s);
+#ifndef __APPLE__
+    dev_frames = device_frames(s);  // in frames of the 48 kHz stream
+#endif
     int target = kQueueBatches * 256;
     if (dev_frames * kDeviceBuffers > target) target = dev_frames * kDeviceBuffers;
     if (const char* e = std::getenv("DCP_AUDIO_QUEUE"); e && std::atoi(e) > 0) target = std::atoi(e);  // frames, for tests
