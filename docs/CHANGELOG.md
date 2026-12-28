@@ -6,6 +6,12 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
 
 ## Unreleased
 
+- **Upstream 1.4.1 merged.** From OpenCrown 1.4.1:
+  - **Player controllers is left out on macOS.** The game numbers players in the order they join, so choosing "player 4" with two players still makes them player 2. The per-gamepad button remap stays as it was.
+  - **Online:** separate cameras no longer leave a player unable to move forward, the camera in the Ancient Dragon fight is fixed (a new site hook in the arm64 build), and players who cannot reach each other directly are relayed by the OpenCrown server (both need this version).
+  - **Sound:** upstream's crackle fix is for its Linux pacing. macOS keeps its own pacing (the fix for voice dropouts) and takes the mixer thread's higher priority, logging off that thread and the break / clipping figures.
+  - One upstream relay test needs a second loopback address and is skipped on macOS.
+  - Checked on macOS only: build, unit tests and a short headless start. Not yet checked by playing, online or by ear.
 - **Install with Homebrew.** `brew install --cask alountk/tap/opencrown` installs the latest release from [Alountk/homebrew-tap](https://github.com/Alountk/homebrew-tap), which follows new releases daily. Checked: install and uninstall into a temporary folder. Not checked: the first open of that copy, and a `brew` upgrade.
 
 ## 1.4-mac.6
