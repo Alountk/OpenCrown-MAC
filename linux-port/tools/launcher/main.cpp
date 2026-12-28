@@ -2723,7 +2723,6 @@ int main(int argc, char** argv) {
                     }
                     ImGui::EndTable();
                 }
-                ImGui::SetNextItemWidth(220 * scale);
                 // Not on macOS: the game numbers players in the order they join, so choosing "player 4" does not make one.
                 if (!kMac && player_pads.draw(ctl.players, user + "/gamepad_mappings.txt", game.proc != 0, scale, kDim, kGood, kWarn)) {
                     Controls file = load_controls(input_path);  // kept at once; changed keys wait for Save or PLAY
@@ -2732,6 +2731,7 @@ int main(int argc, char** argv) {
                     if (ok) ctl_file = file;
                     status = ok ? "Player controllers saved." : "Could not write " + input_path;
                 }
+                ImGui::SetNextItemWidth(220 * scale);
                 ImGui::SliderFloat("Fairy speed", &ctl.fairy_speed, 0.1f, 5.0f, "%.2f");
                 slider_active = slider_active || ImGui::IsItemActive();
                 slider_id = ImGui::GetItemID();
