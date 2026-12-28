@@ -6,6 +6,8 @@ This is a fork of [OpenCrown PC](https://github.com/Nezara/OpenCrown-PC) by Neza
 
 ## Unreleased
 
+## 1.4.1-mac.1
+
 - **Upstream 1.4.1 merged.** From OpenCrown 1.4.1:
   - **Player controllers:** Settings, Controls now chooses which controller each local player uses. With every player on Auto (the default) nothing changes. The game still numbers players in the order they join. The per-gamepad button remap follows each controller.
   - **Online:** separate cameras no longer leave a player unable to move forward, the camera in the Ancient Dragon fight is fixed (a new site hook in the arm64 build), and players who cannot reach each other directly are relayed by the OpenCrown server (both need this version).
